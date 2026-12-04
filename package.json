@@ -5,7 +5,9 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "footer": "node scripts/sync-footer.js",
+    "footer:check": "node scripts/sync-footer.js --check"
   },
   "engines": {
     "node": "24.x"

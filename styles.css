@@ -83,10 +83,20 @@ body {
   position: sticky; top: 0; z-index: 40;
   display: flex; align-items: center; gap: 18px;
   padding: 12px 20px; min-height: 59px;   /* matches the ticker's sticky top offset */
-  background: linear-gradient(180deg, rgba(18, 18, 18, 0.94), rgba(18, 18, 18, 0.72));
-  backdrop-filter: blur(14px);
+  background: #121212;
   border-bottom: 1px solid var(--line);
 }
+/* page links beside the logo on the dashboard (the phone layout has its own bottom bar) */
+.top-nav { display: flex; align-items: center; gap: 2px; margin-left: 18px; min-width: 0; }
+.top-nav a {
+  padding: 7px 10px; border-radius: 7px; color: var(--ink-dim); text-decoration: none;
+  font-size: 13px; font-weight: 500; white-space: nowrap; transition: color 0.15s, background 0.15s;
+}
+.top-nav a:hover { color: var(--ink); background: rgba(255,255,255,0.07); }
+.top-nav a:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+@media (max-width: 1360px) { .topbar .readout .cell.hide-sm { display: none; } }
+@media (max-width: 1180px) { .top-nav a[href="/methodology"], .top-nav a[href="/feedback"] { display: none; } }
+@media (max-width: 960px) { .top-nav { display: none; } }
 
 
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -1199,7 +1209,11 @@ a.brand { text-decoration: none; color: inherit; }
     radial-gradient(1000px 500px at 50% -10%, rgba(255,255,255,0.08), transparent 50%),
     #121212;
   color: var(--ink);
+  /* a column, so the footer sits at the bottom of the window on short pages */
+  display: flex; flex-direction: column;
 }
+.legal-page > .legal-shell { flex: 1 0 auto; width: 100%; }
+.legal-page > .site-footer { flex: none; }
 .legal-header {
   max-width: none; margin: 0; padding: 18px 20px 10px; display: flex;
   align-items: center; justify-content: space-between; gap: 16px;
@@ -1430,8 +1444,7 @@ a.brand { text-decoration: none; color: inherit; }
 .whatsnew {
   position: sticky; top: 97px; z-index: 29;
   border-bottom: 1px solid var(--line);
-  background: linear-gradient(90deg, rgba(255,255,255,0.12), rgba(18,18,18,0.9) 60%);
-  backdrop-filter: blur(10px);
+  background: #1a1a1a;
 }
 .wn-bar { display: flex; align-items: center; gap: 11px; padding: 9px 18px; }
 .wn-ico { color: var(--cyan); width: 17px; height: 17px; flex: none; filter: drop-shadow(0 0 5px rgba(255,255,255,0.5)); }
@@ -2202,15 +2215,16 @@ a.brand { text-decoration: none; color: inherit; }
 .fb-capsule {
   position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 55;
   display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 15px 0 12px;
-  border-radius: 999px; border: 1px solid rgba(255,255,255,0.22); cursor: pointer;
-  background: rgba(18,18,20,0.88); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-  color: var(--ink); font: 600 12.5px/1 system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: 0.1px;
+  border-radius: 999px; border: 1px solid #0091ae; cursor: pointer;
+  background: #0091ae;
+  color: #fff; font: 600 12.5px/1 system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: 0.1px;
   box-shadow: 0 10px 30px rgba(0,0,0,0.45);
   transition: opacity 0.2s ease, transform 0.25s ease, border-color 0.15s, background 0.15s;
 }
-.fb-capsule svg { width: 16px; height: 16px; flex: none; color: #a99ff0; }
-.fb-capsule:hover { border-color: rgba(169,159,240,0.7); background: rgba(28,28,34,0.95); }
-.fb-capsule:focus-visible { outline: 2px solid #a99ff0; outline-offset: 3px; }
+/* HubSpot-style calypso blue */
+.fb-capsule svg { width: 16px; height: 16px; flex: none; color: #fff; }
+.fb-capsule:hover { border-color: #007a8c; background: #007a8c; }
+.fb-capsule:focus-visible { outline: 2px solid #00bda5; outline-offset: 3px; }
 /* step aside for the country intelligence drawer */
 .country-drawer.open ~ .fb-capsule {
   opacity: 0; pointer-events: none; visibility: hidden; transform: translateY(12px);
