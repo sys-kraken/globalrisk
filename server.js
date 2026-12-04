@@ -227,11 +227,11 @@ http
       if (p === '/feedback') return to('t=feedback');
       if (p === '/el-nino') return to('t=enso');
       if (p === '/api/enso') return to('t=ensodata');
+      if (p === '/api/radio') { u.searchParams.set('t', 'radio'); return mountVercel('./api/pages', req, res, u); }
       if ((m = /^\/country\/([^/]+)$/.exec(p))) return to('t=country&slug=' + m[1]);
       if ((m = /^\/event\/([^/]+)(?:\/[^/]*)?$/.exec(p))) return to('t=event&id=' + m[1]);
       if ((m = /^\/guides\/([^/]+)$/.exec(p))) return to('t=guide&slug=' + m[1]);
     }
-    if (u.pathname === '/api/radio') return mountVercel('./api/radio', req, res, u);
     if (u.pathname === '/api/webcams') return mountVercel('./api/webcams', req, res, u);
     if (u.pathname === '/api/weather') return mountVercel('./api/weather', req, res, u);
     handleStatic(res, u.pathname);
