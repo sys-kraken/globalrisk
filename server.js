@@ -212,6 +212,7 @@ http
     if (u.pathname === '/api/ingest') return mountVercel('./api/ingest', req, res, u);
     if (u.pathname === '/api/events') return mountVercel('./api/events', req, res, u);
     if (u.pathname === '/api/subscribe') return mountVercel('./api/subscribe', req, res, u);
+    if (u.pathname === '/api/feedback') return mountVercel('./api/feedback', req, res, u);
     if (u.pathname === '/api/firms') return mountVercel('./api/firms', req, res, u);
     if (u.pathname === '/api/flights') return mountVercel('./api/flights', req, res, u);
     if (u.pathname === '/sitemap.xml') return mountVercel('./api/pages', req, res, new URL('/?t=sitemap', 'http://localhost'));

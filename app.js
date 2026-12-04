@@ -2732,10 +2732,11 @@ async function refreshFlights(force) {
   try {
     const data = await jget(local
       ? '/api/flights?lat=' + g.lat.toFixed(3) + '&lon=' + g.lon.toFixed(3) + '&dist=' + dist
-      : '/api/flights?global=1');
+      : '/api/flights?global=1&lat=' + g.lat.toFixed(2) + '&lon=' + g.lon.toFixed(2));
     if (!flightsOn) return;
     flightMode = data.mode || (local ? 'local' : 'global');
-    flightNote = data.error || '';
+    if (data.fallback) flightDistNm = data.dist || FLIGHT_MAX_NM;
+    flightNote = data.note || data.error || '';
     const ts = data.ts || Date.now();
     const seen = new Map(flights.map((f) => [f.id, f]));
     flights = (data.flights || []).map((a) => {
@@ -6261,3 +6262,87 @@ function initMissing() {
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initMissing);
 else initMissing();
+
+/* ==========================================================================
+   FEEDBACK — "Report an issue" capsule and modal
+   ========================================================================== */
+(function setupFeedback() {
+  const modal = $('#fb-modal'), openBtn = $('#fb-open');
+  if (!modal || !openBtn) return;
+  const form = $('#fb-form'), done = $('#fb-done'), err = $('#fb-error');
+  const msg = $('#fb-message'), count = $('#fb-count'), submit = $('#fb-submit');
+  const COPY = {
+    bug: ['What happened?', 'What you did, what you expected, and what you saw instead.'],
+    feature: ['What would you like to see?', 'Describe the feature and how it would help you.'],
+    feedback: ['What is on your mind?', 'Tell us what works, what does not, or anything else.'],
+  };
+  const DRAFT = 'gr.fb.draft';
+
+  const setType = () => {
+    const t = form.querySelector('input[name=type]:checked').value;
+    $('#fb-message-label').textContent = COPY[t][0];
+    msg.placeholder = COPY[t][1];
+  };
+  const showErr = (html) => { err.innerHTML = html; err.hidden = !html; };
+
+  function open(type) {
+    if (type) { const r = form.querySelector(`input[name=type][value="${type}"]`); if (r) r.checked = true; }
+    form.hidden = false; done.hidden = true; showErr('');
+    try { if (!msg.value) msg.value = localStorage.getItem(DRAFT) || ''; } catch { /* storage blocked */ }
+    count.textContent = msg.value.length;
+    setType();
+    modal.hidden = false; modal.setAttribute('aria-hidden', 'false');
+    pushLayer(modal, close);
+    msg.focus();
+  }
+  function close() {
+    modal.hidden = true; modal.setAttribute('aria-hidden', 'true');
+    popLayer(modal);
+  }
+
+  openBtn.addEventListener('click', () => open());
+  modal.addEventListener('click', (e) => { if (e.target.closest('[data-fb-close]')) close(); });
+  form.addEventListener('change', (e) => { if (e.target.name === 'type') setType(); });
+  msg.addEventListener('input', () => {
+    count.textContent = msg.value.length;
+    try { localStorage.setItem(DRAFT, msg.value); } catch { /* storage blocked */ }
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const message = String(fd.get('message') || '').trim();
+    if (message.length < 10) { showErr('Please write at least a sentence (10+ characters).'); msg.focus(); return; }
+    const email = String(fd.get('email') || '').trim();
+    if (email && !$('#fb-email').checkValidity()) { showErr('That email address does not look right.'); $('#fb-email').focus(); return; }
+    showErr('');
+    submit.disabled = true; submit.textContent = 'Sending…';
+    const type = fd.get('type');
+    try {
+      const r = await fetch('/api/feedback', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type, message, email, website: fd.get('website') || '',
+          page: location.pathname + location.search + (state.country ? ' · country=' + state.country.id : ''),
+          viewport: innerWidth + 'x' + innerHeight,
+        }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) {
+        const to = j.fallback || 'hello@globalrisk.site';
+        const mail = 'mailto:' + to + '?subject=' + encodeURIComponent('GlobalRisk ' + type) + '&body=' + encodeURIComponent(message);
+        showErr(escapeHtml(j.error || 'Could not send right now.')
+          + (j.fallback || r.status >= 500 ? ` You can <a href="${mail}">email it to us instead</a>.` : ''));
+        return;
+      }
+      try { localStorage.removeItem(DRAFT); } catch { /* storage blocked */ }
+      form.reset(); count.textContent = '0';
+      form.hidden = true; done.hidden = false;
+      focusLayer(modal);
+    } catch {
+      showErr('You seem to be offline. Your message is saved here; try again in a moment.');
+    } finally {
+      submit.disabled = false; submit.textContent = 'Send';
+    }
+  });
+})();

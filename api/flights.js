@@ -36,6 +36,10 @@ const LOCAL_TTL = 8 * 1000;         // community feeds update ~1 Hz; 8s is polit
 const GLOBAL_TTL = 240 * 1000;      // 4 min ⇒ ~15 upstream calls/h ⇒ ~60 of 400 credits/h
 const GLOBAL_CAP = 4000;            // spread-sampled; more dots than this are indistinguishable
 const LOCAL_CAP = 1200;
+const GLOBAL_TIMEOUT = 20 * 1000;   // a 1.5 MB snapshot; vercel.json gives the function 30s
+const GLOBAL_COOLDOWN = 3 * 60 * 1000; // after a failure, don't make every visitor wait on it again
+let globalFailAt = 0;
+const inflight = new Map();         // key → promise, so concurrent visitors share one upstream call
 
 const cache = new Map();            // key → { at, body }
 
@@ -101,12 +105,35 @@ async function fetchLocal(lat, lon, dist) {
 }
 
 /* ---- OpenSky (global, coarse) ----------------------------------------- */
-// state vector: 0 icao24, 1 callsign, 2 country, 3 time_position, 5 lon, 6 lat,
-//               7 baro_alt, 8 on_ground, 9 velocity, 10 true_track, 11 vert_rate, 13 geo_alt
+// Anonymous OpenSky calls from cloud IPs (Vercel runs on AWS) are often slowed
+// to the point of timing out. With OPENSKY_CLIENT_ID / OPENSKY_CLIENT_SECRET
+// set (a free OpenSky account → Account → API client) requests are
+// authenticated, get 4000 credits/day instead of 400, and are served reliably.
+const OS_TOKEN_URL = 'https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token';
+let osToken = null, osTokenExp = 0;
+async function openskyAuth() {
+  const id = process.env.OPENSKY_CLIENT_ID, secret = process.env.OPENSKY_CLIENT_SECRET;
+  if (!id || !secret) return {};
+  if (!osToken || Date.now() > osTokenExp - 60e3) {
+    const r = await fetch(OS_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: id, client_secret: secret }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!r.ok) throw new Error('opensky auth HTTP ' + r.status);
+    const j = await r.json();
+    osToken = j.access_token;
+    osTokenExp = Date.now() + (num(j.expires_in) || 1800) * 1000;
+  }
+  return { Authorization: 'Bearer ' + osToken };
+}
+
 async function fetchGlobal() {
+  const auth = await openskyAuth();
   const r = await fetch('https://opensky-network.org/api/states/all', {
-    headers: { 'User-Agent': 'worldwatch/1.0 (open-source situation monitor)', Accept: 'application/json' },
-    signal: AbortSignal.timeout(9000),
+    headers: { 'User-Agent': 'worldwatch/1.0 (open-source situation monitor)', Accept: 'application/json', ...auth },
+    signal: AbortSignal.timeout(GLOBAL_TIMEOUT),
   });
   if (r.status === 429) throw new Error('quota');
   if (!r.ok) throw new Error('opensky HTTP ' + r.status);
@@ -139,20 +166,22 @@ module.exports = async (req, res) => {
   const q = req.query || {};
   const isGlobal = q.global === '1' || q.global === 'true';
 
+  // The globe's centre, sent with global requests too so a failed worldwide
+  // snapshot can fall back to the aircraft around what the visitor is looking at.
+  const cLat = Math.max(-90, Math.min(90, parseFloat(q.lat)));
+  const cLon = Math.max(-180, Math.min(180, parseFloat(q.lon)));
+  const haveCentre = isFinite(cLat) && isFinite(cLon);
+  const kLat = Math.round(cLat * 2) / 2, kLon = Math.round(cLon * 2) / 2;
+
   let key, ttl, run;
   if (isGlobal) {
     key = 'global';
     ttl = GLOBAL_TTL;
     run = fetchGlobal;
   } else {
-    const lat = Math.max(-90, Math.min(90, parseFloat(q.lat)));
-    const lon = Math.max(-180, Math.min(180, parseFloat(q.lon)));
     const dist = Math.max(10, Math.min(250, Math.round(parseFloat(q.dist) || 150)));
-    if (!isFinite(lat) || !isFinite(lon)) {
-      return res.status(400).json({ error: 'lat and lon required', flights: [] });
-    }
+    if (!haveCentre) return res.status(400).json({ error: 'lat and lon required', flights: [] });
     // Round the centre so small pans reuse one cache entry instead of re-fetching.
-    const kLat = Math.round(lat * 2) / 2, kLon = Math.round(lon * 2) / 2;
     key = `${kLat},${kLon},${dist}`;
     ttl = LOCAL_TTL;
     run = () => fetchLocal(kLat, kLon, dist);
@@ -163,8 +192,14 @@ module.exports = async (req, res) => {
     return res.status(200).json({ ...hit.body, cached: true, age: Math.round((Date.now() - hit.at) / 1000) });
   }
 
+  const once = (k, fn) => {
+    if (!inflight.has(k)) inflight.set(k, fn().finally(() => inflight.delete(k)));
+    return inflight.get(k);
+  };
+
   try {
-    const body = await run();
+    if (isGlobal && Date.now() - globalFailAt < GLOBAL_COOLDOWN) throw new Error('cooldown');
+    const body = await once(key, run);
     body.ts = Date.now();
     body.mode = isGlobal ? 'global' : 'local';
     body.count = body.flights.length;
@@ -172,11 +207,31 @@ module.exports = async (req, res) => {
     if (cache.size > 40) cache.delete(cache.keys().next().value);
     return res.status(200).json({ ...body, cached: false, age: 0 });
   } catch (e) {
+    if (isGlobal && e.message !== 'cooldown') globalFailAt = Date.now();
     // Serve stale rather than blanking the map — dead reckoning keeps it sensible.
-    if (hit) return res.status(200).json({ ...hit.body, cached: 'stale', age: Math.round((Date.now() - hit.at) / 1000) });
+    if (hit && Date.now() - hit.at < 30 * 60 * 1000) {
+      return res.status(200).json({ ...hit.body, cached: 'stale', age: Math.round((Date.now() - hit.at) / 1000) });
+    }
     const quota = e.message === 'quota';
+    // Worldwide feed down: show the regional picture around the globe's centre.
+    if (isGlobal && haveCentre) {
+      try {
+        const lk = `${kLat},${kLon},250`;
+        const lh = cache.get(lk);
+        const body = lh && Date.now() - lh.at < LOCAL_TTL ? lh.body : await once(lk, () => fetchLocal(kLat, kLon, 250));
+        body.ts = body.ts || Date.now();
+        cache.set(lk, { at: Date.now(), body });
+        return res.status(200).json({
+          ...body, mode: 'local', fallback: true, dist: 250, count: body.flights.length, cached: false, age: 0,
+          note: (quota ? 'Worldwide flight quota reached' : 'Worldwide flight feed is busy') + ' · showing aircraft within 250 nm of the centre',
+        });
+      } catch { /* fall through to the plain message */ }
+    }
+    console.error('flights:', key, e.message);
     return res.status(200).json({
-      error: quota ? 'Global flight quota reached — zoom in for live coverage' : e.message,
+      error: quota ? 'Global flight quota reached — zoom in for live coverage'
+        : isGlobal ? 'Worldwide flight feed is busy — zoom in for live regional coverage'
+        : 'Flight feed unavailable here right now — try again shortly',
       quota, flights: [], count: 0, ts: Date.now(), mode: isGlobal ? 'global' : 'local',
     });
   }

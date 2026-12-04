@@ -665,8 +665,9 @@
       <button type="button" class="news-more" id="news-more" aria-expanded="false" hidden>Show more stories</button>
     </section>
 
-    <section class="info-section" id="sec-guide" aria-label="How to read this dashboard">
-      <h2>How to read this dashboard</h2>
+    <section class="info-section info-collapse" id="sec-guide" aria-label="How to read this dashboard">
+      <details data-key="guide">
+      <summary><h2>How to read this dashboard</h2><span class="ic-hint">Map, severity levels and data freshness</span></summary>
       <div class="info-grid">
         <article class="info-card">
           <h3>Reading the map</h3>
@@ -700,10 +701,12 @@
           </p>
         </article>
       </div>
+      </details>
     </section>
 
-    <section class="info-section" aria-label="About GlobalRisk">
-      <h2>About GlobalRisk</h2>
+    <section class="info-section info-collapse" id="sec-about" aria-label="About GlobalRisk">
+      <details data-key="about">
+      <summary><h2>About GlobalRisk</h2><span class="ic-hint">Sources, methodology, disclaimer and contact</span></summary>
       <blockquote>
         GlobalRisk is a real-time global risk monitoring platform that aggregates and visualizes publicly available information about conflicts, natural disasters, severe weather, aviation activity and other significant events.
       </blockquote>
@@ -734,6 +737,7 @@
           <p>We may use limited analytics, advertising technology, and standard browser cookies to measure site traffic, improve performance, and support the service. We do not sell personal data. We use these tools only to understand usage patterns and to serve relevant advertisements in accordance with applicable privacy laws and platform policies.</p>
         </article>
       </div>
+      </details>
     </section>
 
     <footer class="site-footer">
@@ -829,6 +833,57 @@
       <span>News</span>
     </a>
   </nav>
+
+  <!-- Feedback capsule + modal. A later sibling of #country-drawer on purpose:
+       CSS hides the capsule while that drawer is open (.country-drawer.open ~ .fb-capsule). -->
+  <button class="fb-capsule" id="fb-open" type="button" aria-haspopup="dialog" aria-controls="fb-modal">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M12 8v4M12 15.5v.01"/></svg>
+    <span class="fb-capsule-txt">Report an issue</span>
+  </button>
+
+  <div class="fb-modal" id="fb-modal" hidden aria-hidden="true">
+    <div class="fb-backdrop" data-fb-close></div>
+    <div class="fb-card" role="dialog" aria-modal="true" aria-labelledby="fb-title" aria-describedby="fb-lede">
+      <button class="fb-close" type="button" data-fb-close aria-label="Close">✕</button>
+      <form id="fb-form" novalidate>
+        <h2 id="fb-title">Send us feedback</h2>
+        <p class="fb-lede" id="fb-lede">Found a bug, want a feature, or have a thought? It goes straight to the GlobalRisk team.</p>
+
+        <fieldset class="fb-types">
+          <legend class="fb-label">What is it about?</legend>
+          <label class="fb-type"><input type="radio" name="type" value="bug" checked /><span><b>Report an issue</b><small>Something is broken or wrong</small></span></label>
+          <label class="fb-type"><input type="radio" name="type" value="feature" /><span><b>Suggest a feature</b><small>An idea to make it better</small></span></label>
+          <label class="fb-type"><input type="radio" name="type" value="feedback" /><span><b>General feedback</b><small>Anything else on your mind</small></span></label>
+        </fieldset>
+
+        <label class="fb-label" for="fb-message" id="fb-message-label">What happened?</label>
+        <textarea id="fb-message" name="message" rows="5" maxlength="3000" required
+          placeholder="What you did, what you expected, and what you saw instead."></textarea>
+        <div class="fb-count"><span id="fb-count">0</span> / 3000</div>
+
+        <label class="fb-label" for="fb-email">Email <span class="fb-opt">(optional, only if you want a reply)</span></label>
+        <input id="fb-email" name="email" type="email" autocomplete="email" maxlength="200" placeholder="you@example.com" />
+
+        <!-- honeypot: hidden from people, bots fill it -->
+        <div class="fb-hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
+
+        <p class="fb-note">We include the page address and your screen size to help us reproduce problems. No account or tracking.</p>
+        <p class="fb-error" id="fb-error" role="alert" hidden></p>
+
+        <div class="fb-actions">
+          <button type="button" class="fb-btn ghost" data-fb-close>Cancel</button>
+          <button type="submit" class="fb-btn primary" id="fb-submit">Send</button>
+        </div>
+      </form>
+
+      <div class="fb-done" id="fb-done" hidden>
+        <div class="fb-done-ic" aria-hidden="true">✓</div>
+        <h2>Thanks, we got it</h2>
+        <p>Every message is read. If you left an email, we will reply when there is something to say.</p>
+        <div class="fb-actions"><button type="button" class="fb-btn primary" data-fb-close>Close</button></div>
+      </div>
+    </div>
+  </div>
 
   <script src="world-data.js"></script>
   <script src="satellite.min.js"></script>
@@ -939,6 +994,20 @@
         });
         if (phone) { if (phone.addEventListener) phone.addEventListener('change', syncAcc); else if (phone.addListener) phone.addListener(syncAcc); }
         syncAcc();
+
+        // Collapsible explainer sections: closed by default, remember the visitor's
+        // choice, and open when linked to directly (e.g. /#sec-guide).
+        var panels = Array.prototype.slice.call(document.querySelectorAll('.info-collapse details[data-key]'));
+        function openForHash() {
+          panels.forEach(function (d) { if (location.hash && location.hash === '#' + d.parentNode.id) d.open = true; });
+        }
+        panels.forEach(function (d) {
+          var k = 'gr.panel.' + d.getAttribute('data-key');
+          try { if (localStorage.getItem(k) === '1') d.open = true; } catch (e) {}
+          d.addEventListener('toggle', function () { try { localStorage.setItem(k, d.open ? '1' : '0'); } catch (e) {} });
+        });
+        openForHash();
+        window.addEventListener('hashchange', openForHash);
       })();
     </script>
     <script>

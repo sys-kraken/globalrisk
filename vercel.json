@@ -28,7 +28,7 @@
     { "src": "sst-colors.js", "use": "@vercel/static" },
     { "src": "satellite.min.js", "use": "@vercel/static" },
     { "src": "hls.light.min.js", "use": "@vercel/static" },
-    { "src": "api/*.js", "use": "@vercel/node", "config": { "includeFiles": ["world-data.js", "lib/**"] } }
+    { "src": "api/*.js", "use": "@vercel/node", "config": { "includeFiles": ["world-data.js", "lib/**"], "maxDuration": 30 } }
   ],
   "routes": [
     { "src": "/(.*)", "has": [{ "type": "host", "value": "www.globalrisk.site" }], "status": 308, "headers": { "Location": "https://globalrisk.site/$1" } },
@@ -52,6 +52,7 @@
     { "src": "/api/ingest", "dest": "/api/ingest.js" },
     { "src": "/api/events", "dest": "/api/events.js" },
     { "src": "/api/subscribe", "dest": "/api/subscribe.js" },
+    { "src": "/api/feedback", "dest": "/api/feedback.js" },
     { "src": "/api/firms", "dest": "/api/firms.js" },
     { "src": "/api/flights", "dest": "/api/flights.js" },
     { "src": "/api/webcams", "dest": "/api/webcams.js" },
