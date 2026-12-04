@@ -28,7 +28,7 @@ const when = (ts) => {
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
-const listEl = $('#fbb-list'), moreBtn = $('#fbb-more'), statsEl = $('#fbb-stats'), adminEl = $('#fbb-admin');
+const listEl = $('#fbb-list'), moreBtn = $('#fbb-more'), adminEl = $('#fbb-admin');
 const filt = { type: '', status: '', q: '' };
 let F, A, db, auth;                       // firestore + auth modules, instances
 let tickets = [], lastDoc = null, isAdmin = false, user = null;
@@ -45,7 +45,7 @@ async function boot() {
   let cfg;
   try { cfg = await (await fetch('/api/firebase-config')).json(); } catch { cfg = null; }
   if (!cfg || !cfg.configured) {
-    setupMessage('The feedback board is being set up. In the meantime, reports sent with <b>Report an issue</b> still reach the team.');
+    setupMessage('The feedback board is being set up.');
     return;
   }
   const [appM, fsM, authM] = await Promise.all([
@@ -111,11 +111,13 @@ function visible() {
 }
 
 function renderStats() {
-  const c = { open: 0, in_progress: 0, planned: 0, resolved: 0 };
-  tickets.forEach((t) => { if (t.status in c) c[t.status]++; });
-  statsEl.innerHTML = `<span><b>${tickets.length}</b> loaded</span>`
-    + Object.keys(c).map((k) => `<span class="st-${k}"><i></i><b>${c[k]}</b> ${STATUS[k].toLowerCase()}</span>`).join('');
+  const n = { '': tickets.length, bug: 0, feature: 0, feedback: 0 };
+  tickets.forEach((t) => { if (t.type in n) n[t.type]++; });
+  document.querySelectorAll('[data-count]').forEach((el) => { el.textContent = n[el.dataset.count] || ''; });
 }
+
+const ICON_IMG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>';
+const ICON_REPLY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>';
 
 function ticketHtml(t) {
   const isOpen = open.has(t.id);
@@ -123,13 +125,12 @@ function ticketHtml(t) {
   const status = STATUS[t.status] ? t.status : 'open';
   let h = `<article class="fbt${isOpen ? ' open' : ''}" id="t-${esc(t.id)}">`
     + `<button type="button" class="fbt-head" aria-expanded="${isOpen}" data-toggle="${esc(t.id)}">`
-    + `<span class="fbt-num">#${esc(t.num || '')}</span>`
-    + `<span class="fbt-type ty-${esc(t.type)}">${esc(TYPE[t.type] || 'Feedback')}</span>`
-    + `<span class="fbt-title">${esc(t.title || t.message)}</span>`
-    + `<span class="fbt-status st-${status}">${esc(STATUS[status])}</span>`
-    + `<span class="fbt-meta">${esc(t.name || 'Anonymous')} · ${esc(when(t.createdAt))}`
-    + `${files.length ? ' · ' + files.length + ' image' + (files.length > 1 ? 's' : '') : ''}`
-    + `${t.adminNote ? ' · <span class="fbt-replied">team replied</span>' : ''}</span>`
+    + `<span class="fbt-dot st-${status}" title="${esc(STATUS[status])}"></span>`
+    + `<span class="fbt-main"><span class="fbt-title">${esc(t.title || t.message)}</span>`
+    + `<span class="fbt-meta">#${esc(t.num || '')} · ${esc(TYPE[t.type] || 'Feedback')} · <span class="fbt-st st-${status}">${esc(STATUS[status])}</span>`
+    + ` · ${esc(t.name || 'Anonymous')} · ${esc(when(t.createdAt))}</span></span>`
+    + `<span class="fbt-ind">${files.length ? `<span title="${files.length} image${files.length > 1 ? 's' : ''}">${ICON_IMG}${files.length}</span>` : ''}`
+    + `${t.adminNote ? `<span class="fbt-ind-reply" title="The team replied">${ICON_REPLY}</span>` : ''}</span>`
     + `</button>`;
   if (isOpen) {
     h += `<div class="fbt-body"><p class="fbt-msg">${esc(t.message)}</p>`;
@@ -137,8 +138,8 @@ function ticketHtml(t) {
       h += '<div class="fbt-files">' + files.map((f) => `<button type="button" class="fbt-file" data-file="${esc(f.id)}" aria-label="View ${esc(f.name)}">`
         + `<img alt="${esc(f.name)}" data-src-file="${esc(f.id)}" /></button>`).join('') + '</div>';
     }
-    if (t.adminNote) h += `<div class="fbt-reply"><b>Response from the GlobalRisk team</b><p>${esc(t.adminNote)}</p></div>`;
-    h += `<a class="fbt-link" href="#t-${esc(t.id)}">Link to this ticket</a>`;
+    if (t.adminNote) h += `<div class="fbt-reply"><span class="fbt-reply-h">GlobalRisk team</span><p>${esc(t.adminNote)}</p></div>`;
+    h += `<a class="fbt-link" href="#t-${esc(t.id)}">Copy link</a>`;
     if (isAdmin) h += adminHtml(t);
     h += '</div>';
   }
@@ -163,7 +164,7 @@ function adminHtml(t) {
 function render() {
   renderStats();
   const list = visible();
-  if (!tickets.length) { listEl.innerHTML = '<div class="fbb-empty">No tickets yet. Be the first: use <b>Report an issue</b> on the <a href="/">dashboard</a>.</div>'; return; }
+  if (!tickets.length) { listEl.innerHTML = '<div class="fbb-empty">No feedback yet.</div>'; return; }
   listEl.innerHTML = list.length ? list.map(ticketHtml).join('') : '<div class="fbb-empty">No tickets match these filters.</div>';
   // fill in screenshots and admin details for expanded tickets
   listEl.querySelectorAll('img[data-src-file]').forEach(async (img) => {
@@ -192,8 +193,8 @@ async function onAuth(u) {
     try { isAdmin = (await F.getDoc(F.doc(db, 'admins', u.email))).exists() && u.emailVerified; } catch { isAdmin = false; }
   }
   adminEl.innerHTML = !u
-    ? '<button type="button" class="fbb-signin" id="fbb-signin">Admin sign in</button>'
-    : `<span class="fbb-who">${esc(u.email)}${isAdmin ? ' · <b>admin</b>' : ' · not an admin'}</span>`
+    ? '<button type="button" class="fbb-signin" id="fbb-signin">Admin</button>'
+    : `<span class="fbb-who" title="${esc(u.email)}">${isAdmin ? 'Admin' : 'Not an admin'}</span>`
       + '<button type="button" class="fbb-signin" id="fbb-signout">Sign out</button>';
   render();
 }
@@ -223,6 +224,14 @@ function wireUi() {
       const id = tog.dataset.toggle;
       if (open.has(id)) open.delete(id); else open.add(id);
       render();
+      return;
+    }
+    const link = e.target.closest('.fbt-link');
+    if (link) {
+      e.preventDefault();
+      const url = location.origin + location.pathname + link.getAttribute('href');
+      try { await navigator.clipboard.writeText(url); link.textContent = 'Link copied'; } catch { location.hash = link.getAttribute('href'); }
+      setTimeout(() => { link.textContent = 'Copy link'; }, 1600);
       return;
     }
     const fileBtn = e.target.closest('[data-file]');
