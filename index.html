@@ -772,6 +772,7 @@
           <h4>GlobalRisk</h4>
           <a href="/about">About</a>
           <a href="/methodology">Methodology</a>
+          <a href="/feedback">Feedback board</a>
           <a href="/contact">Contact</a>
           <a href="/privacy">Privacy Policy</a>
           <a href="/terms">Terms of Service</a>
@@ -861,13 +862,24 @@
           placeholder="What you did, what you expected, and what you saw instead."></textarea>
         <div class="fb-count"><span id="fb-count">0</span> / 3000</div>
 
+        <span class="fb-label" id="fb-att-label">Screenshots <span class="fb-opt">(optional, up to 3 images)</span></span>
+        <div class="fb-drop" id="fb-drop" aria-labelledby="fb-att-label">
+          <input type="file" id="fb-file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
+          <button type="button" class="fb-attach" id="fb-attach">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>
+            Attach images
+          </button>
+          <span class="fb-drop-hint">or drag them here, or paste a screenshot (Ctrl+V)</span>
+        </div>
+        <ul class="fb-thumbs" id="fb-thumbs" aria-label="Attached images"></ul>
+
         <label class="fb-label" for="fb-email">Email <span class="fb-opt">(optional, only if you want a reply)</span></label>
         <input id="fb-email" name="email" type="email" autocomplete="email" maxlength="200" placeholder="you@example.com" />
 
         <!-- honeypot: hidden from people, bots fill it -->
         <div class="fb-hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
 
-        <p class="fb-note">We include the page address and your screen size to help us reproduce problems. No account or tracking.</p>
+        <p class="fb-note"><b>Your message and any images are posted publicly</b> on the <a href="/feedback" target="_blank" rel="noopener">feedback board</a> under a random name, so leave out personal details. Your email, the page address and your screen size stay private and only help us reply and reproduce problems.</p>
         <p class="fb-error" id="fb-error" role="alert" hidden></p>
 
         <div class="fb-actions">
@@ -880,6 +892,7 @@
         <div class="fb-done-ic" aria-hidden="true">✓</div>
         <h2>Thanks, we got it</h2>
         <p>Every message is read. If you left an email, we will reply when there is something to say.</p>
+        <p class="fb-done-link" id="fb-done-link"><a href="/feedback">See it on the feedback board</a></p>
         <div class="fb-actions"><button type="button" class="fb-btn primary" data-fb-close>Close</button></div>
       </div>
     </div>

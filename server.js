@@ -33,7 +33,7 @@ function mountVercel(modPath, req, res, u) {
   };
   if (req.method === 'POST' || req.method === 'DELETE' || req.method === 'PUT') {
     let data = '';
-    req.on('data', (c) => { data += c; if (data.length > 1e6) req.destroy(); });
+    req.on('data', (c) => { data += c; if (data.length > 5e6) req.destroy(); });   // Vercel's own cap is 4.5 MB
     req.on('end', () => { try { req.body = data ? JSON.parse(data) : {}; } catch { req.body = {}; } run(); });
   } else { run(); }
 }
@@ -213,6 +213,7 @@ http
     if (u.pathname === '/api/events') return mountVercel('./api/events', req, res, u);
     if (u.pathname === '/api/subscribe') return mountVercel('./api/subscribe', req, res, u);
     if (u.pathname === '/api/feedback') return mountVercel('./api/feedback', req, res, u);
+    if (u.pathname === '/api/firebase-config') return mountVercel('./api/firebase-config', req, res, u);
     if (u.pathname === '/api/firms') return mountVercel('./api/firms', req, res, u);
     if (u.pathname === '/api/flights') return mountVercel('./api/flights', req, res, u);
     if (u.pathname === '/sitemap.xml') return mountVercel('./api/pages', req, res, new URL('/?t=sitemap', 'http://localhost'));
@@ -223,6 +224,7 @@ http
       if (p === '/countries') return to('t=countries');
       if (p === '/events') return to('t=events');
       if (p === '/guides') return to('t=guides');
+      if (p === '/feedback') return to('t=feedback');
       if (p === '/el-nino') return to('t=enso');
       if (p === '/api/enso') return to('t=ensodata');
       if ((m = /^\/country\/([^/]+)$/.exec(p))) return to('t=country&slug=' + m[1]);

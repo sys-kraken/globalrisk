@@ -6308,6 +6308,94 @@ else initMissing();
     try { localStorage.setItem(DRAFT, msg.value); } catch { /* storage blocked */ }
   });
 
+  /* ---- attachments: images only, shrunk in the browser before upload ---- */
+  const MAX_FILES = 3, MAX_IN = 20 * 1024 * 1024, MAX_OUT = 650 * 1024, MAX_DIM = 1600;
+  const OK_TYPES = /^image\/(png|jpeg|webp|gif)$/;
+  const drop = $('#fb-drop'), fileIn = $('#fb-file'), thumbs = $('#fb-thumbs');
+  let atts = [];                                   // { id, name, data, bytes, busy }
+  const kb = (n) => (n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
+  const dataBytes = (d) => Math.floor((d.length - d.indexOf(',') - 1) * 3 / 4);
+
+  // Downscale to MAX_DIM and re-encode (WebP, else JPEG), stepping quality down
+  // until it fits. Screenshots of a dark UI usually land well under 300 KB.
+  async function shrink(file) {
+    const img = await new Promise((res, rej) => {
+      const u = URL.createObjectURL(file), im = new Image();
+      im.onload = () => { URL.revokeObjectURL(u); res(im); };
+      im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('unreadable')); };
+      im.src = u;
+    });
+    const k = Math.min(1, MAX_DIM / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);   // JPEG has no alpha
+    g.drawImage(img, 0, 0, c.width, c.height);
+    let fmt = c.toDataURL('image/webp', 0.8).startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg';
+    for (let q = 0.82; q >= 0.4; q -= 0.12) {
+      const d = c.toDataURL(fmt, q);
+      if (dataBytes(d) <= MAX_OUT) return d;
+    }
+    throw new Error('too big');
+  }
+
+  function renderThumbs() {
+    thumbs.innerHTML = atts.map((a) => `<li class="fb-thumb${a.busy ? ' busy' : ''}" data-id="${a.id}">`
+      + (a.data ? `<img src="${a.data}" alt="">` : '<img alt="">')
+      + `<span class="fb-meta">${escapeHtml(a.name)}${a.bytes ? ' · ' + kb(a.bytes) : ' · resizing…'}</span>`
+      + `<button type="button" class="fb-rm" aria-label="Remove ${escapeHtml(a.name)}">✕</button></li>`).join('');
+    drop.classList.toggle('full', atts.length >= MAX_FILES);
+  }
+
+  async function addFiles(files) {
+    const list = [...files];
+    const notes = [];
+    for (const f of list) {
+      if (atts.length >= MAX_FILES) { notes.push('Only ' + MAX_FILES + ' images can be attached.'); break; }
+      if (!OK_TYPES.test(f.type)) { notes.push(`${f.name || 'That file'} is not a PNG, JPEG, WebP or GIF image.`); continue; }
+      if (f.size > MAX_IN) { notes.push(`${f.name} is larger than 20 MB.`); continue; }
+      const a = { id: Math.random().toString(36).slice(2, 9), name: f.name || 'screenshot.png', busy: true };
+      atts.push(a); renderThumbs();
+      try {
+        a.data = await shrink(f); a.bytes = dataBytes(a.data); a.busy = false;
+      } catch (e) {
+        atts = atts.filter((x) => x !== a);
+        notes.push(`${a.name} could not be ${e.message === 'too big' ? 'made small enough' : 'read'}.`);
+      }
+      renderThumbs();
+    }
+    showErr(notes.map(escapeHtml).join(' '));
+  }
+
+  $('#fb-attach').addEventListener('click', () => fileIn.click());
+  fileIn.addEventListener('change', () => { addFiles(fileIn.files); fileIn.value = ''; });
+  thumbs.addEventListener('click', (e) => {
+    const b = e.target.closest('.fb-rm'); if (!b) return;
+    const id = b.closest('.fb-thumb').dataset.id;
+    atts = atts.filter((a) => a.id !== id); renderThumbs();
+    $('#fb-attach').focus();
+  });
+  // Drop anywhere on the card, not just the dashed box.
+  const card = modal.querySelector('.fb-card');
+  let dragDepth = 0;
+  const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  card.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; drop.classList.add('over'); });
+  card.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+  card.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; drop.classList.remove('over'); } });
+  card.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); dragDepth = 0; drop.classList.remove('over');
+    addFiles(e.dataTransfer.files);
+  });
+  // Paste a screenshot straight from the clipboard while the modal is open.
+  modal.addEventListener('paste', (e) => {
+    const files = [...((e.clipboardData && e.clipboardData.files) || [])].filter((f) => f.type.startsWith('image/'));
+    if (!files.length) return;                     // plain text paste goes to the field as usual
+    e.preventDefault();
+    addFiles(files.map((f, i) => (f.name && f.name !== 'image.png' ? f
+      : new File([f], 'pasted-screenshot' + (i ? '-' + (i + 1) : '') + '.png', { type: f.type }))));
+  });
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(form);
@@ -6315,6 +6403,7 @@ else initMissing();
     if (message.length < 10) { showErr('Please write at least a sentence (10+ characters).'); msg.focus(); return; }
     const email = String(fd.get('email') || '').trim();
     if (email && !$('#fb-email').checkValidity()) { showErr('That email address does not look right.'); $('#fb-email').focus(); return; }
+    if (atts.some((a) => a.busy)) { showErr('Still resizing your images, one moment…'); return; }
     showErr('');
     submit.disabled = true; submit.textContent = 'Sending…';
     const type = fd.get('type');
@@ -6325,6 +6414,7 @@ else initMissing();
           type, message, email, website: fd.get('website') || '',
           page: location.pathname + location.search + (state.country ? ' · country=' + state.country.id : ''),
           viewport: innerWidth + 'x' + innerHeight,
+          attachments: atts.map((a) => ({ name: a.name, data: a.data })),
         }),
       });
       const j = await r.json().catch(() => ({}));
@@ -6337,6 +6427,9 @@ else initMissing();
       }
       try { localStorage.removeItem(DRAFT); } catch { /* storage blocked */ }
       form.reset(); count.textContent = '0';
+      atts = []; renderThumbs();
+      const link = $('#fb-done-link a');
+      if (link) { link.href = j.url || '/feedback'; link.textContent = j.num ? 'See ticket #' + j.num + ' on the feedback board' : 'See the feedback board'; }
       form.hidden = true; done.hidden = false;
       focusLayer(modal);
     } catch {

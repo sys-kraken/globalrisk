@@ -2215,3 +2215,136 @@ a.brand { text-decoration: none; color: inherit; }
   .fb-types { grid-template-columns: 1fr; }
   .fb-type span { flex-direction: row; align-items: baseline; gap: 8px; }
 }
+
+/* feedback attachments */
+.fb-drop {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; padding: 12px;
+  border: 1px dashed rgba(255,255,255,0.22); border-radius: 10px; background: rgba(255,255,255,0.02);
+  transition: border-color 0.14s, background 0.14s;
+}
+.fb-drop.over { border-color: #a99ff0; background: rgba(143,131,227,0.12); }
+.fb-drop.full .fb-attach { opacity: 0.5; pointer-events: none; }
+.fb-attach {
+  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--line); background: rgba(255,255,255,0.06); color: var(--ink);
+  font: 600 12.5px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.fb-attach svg { width: 15px; height: 15px; }
+.fb-attach:hover { background: rgba(255,255,255,0.1); }
+.fb-attach:focus-visible { outline: 2px solid #a99ff0; outline-offset: 2px; }
+.fb-drop-hint { font-size: 12px; color: var(--ink-faint); }
+.fb-thumbs { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.fb-thumbs:empty { display: none; }
+.fb-thumb {
+  position: relative; width: 120px; border-radius: 9px; overflow: hidden; border: 1px solid var(--line); background: rgba(0,0,0,0.35);
+}
+.fb-thumb img { display: block; width: 100%; height: 80px; object-fit: cover; }
+.fb-thumb .fb-meta { display: block; padding: 5px 7px; font-size: 10.5px; color: var(--ink-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fb-thumb.busy img { opacity: 0.4; }
+.fb-thumb .fb-rm {
+  position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; border-radius: 6px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,0.3); background: rgba(10,10,10,0.8); color: #fff; font-size: 11px; display: grid; place-items: center;
+}
+.fb-thumb .fb-rm:hover { background: rgba(255,77,94,0.85); }
+@media (max-width: 560px) { .fb-drop-hint { display: none; } .fb-thumb { width: calc(33% - 7px); } }
+
+/* ==========================================================================
+   Public feedback board (/feedback)
+   ========================================================================== */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.fbb-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap; }
+.fbb-lede { max-width: 70ch; }
+.fbb-admin { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--ink-dim); }
+.fbb-who b { color: #c9c2ff; }
+.fbb-signin {
+  height: 32px; padding: 0 12px; border-radius: 8px; cursor: pointer; border: 1px solid var(--line);
+  background: rgba(255,255,255,0.05); color: var(--ink-dim); font: 600 12px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.fbb-signin:hover { color: var(--ink); background: rgba(255,255,255,0.1); }
+.fbb-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 4px 0 16px; font-size: 12.5px; color: var(--ink-faint); }
+.fbb-stats b { color: var(--ink); }
+.fbb-stats i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: currentColor; }
+.fbb-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+.fbb-tabs { display: inline-flex; padding: 3px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,0.25); }
+.fbb-tabs button {
+  height: 30px; padding: 0 13px; border: 0; border-radius: 7px; background: transparent; cursor: pointer;
+  color: var(--ink-dim); font: 600 12.5px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.fbb-tabs button.on { background: rgba(143,131,227,0.22); color: #fff; }
+.fbb-sel select, .fbb-search input {
+  height: 38px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,0.3);
+  color: var(--ink); font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.fbb-search { flex: 1; min-width: 200px; }
+.fbb-search input { width: 100%; box-sizing: border-box; }
+.fbb-list { display: flex; flex-direction: column; gap: 8px; }
+.fbb-empty { padding: 34px 16px; text-align: center; color: var(--ink-dim); border: 1px dashed var(--line); border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.fbb-more-wrap { display: flex; justify-content: center; margin-top: 14px; }
+.fbb-more { height: 36px; padding: 0 16px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255,255,255,0.05); color: var(--ink); cursor: pointer; font: 600 13px system-ui, sans-serif; }
+
+.fbt { border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,0.025); scroll-margin-top: 20px; }
+.fbt.open { border-color: rgba(255,255,255,0.22); background: rgba(255,255,255,0.04); }
+.fbt.flash { animation: fbtFlash 1.6s ease-out; }
+@keyframes fbtFlash { 0% { box-shadow: 0 0 0 3px rgba(169,159,240,0.7); } 100% { box-shadow: 0 0 0 0 rgba(169,159,240,0); } }
+.fbt-head {
+  width: 100%; display: grid; grid-template-columns: auto auto 1fr auto; grid-template-areas: "num type title status" ". meta meta meta";
+  gap: 4px 10px; align-items: center; text-align: left; padding: 12px 14px; border: 0; background: transparent; cursor: pointer; color: inherit; font: inherit;
+}
+.fbt-head:focus-visible { outline: 2px solid #a99ff0; outline-offset: -2px; border-radius: 12px; }
+.fbt-num { grid-area: num; font-family: var(--mono); font-size: 12px; color: var(--ink-faint); }
+.fbt-title { grid-area: title; font-size: 14.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fbt.open .fbt-title { white-space: normal; }
+.fbt-meta { grid-area: meta; font-size: 12px; color: var(--ink-faint); }
+.fbt-replied { color: #c9c2ff; }
+.fbt-type, .fbt-status { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; border: 1px solid; }
+.fbt-type { grid-area: type; }
+.fbt-status { grid-area: status; }
+.ty-bug { color: #ffb3bb; border-color: rgba(255,77,94,0.45); background: rgba(255,77,94,0.1); }
+.ty-feature { color: #c9c2ff; border-color: rgba(143,131,227,0.5); background: rgba(143,131,227,0.12); }
+.ty-feedback { color: #cfd3e6; border-color: rgba(205,208,228,0.35); background: rgba(205,208,228,0.08); }
+.st-open { color: #8fd3ff; border-color: rgba(64,170,255,0.45); background: rgba(64,170,255,0.1); }
+.st-in_progress { color: #ffd27a; border-color: rgba(255,190,60,0.45); background: rgba(255,190,60,0.1); }
+.st-planned { color: #c9c2ff; border-color: rgba(143,131,227,0.5); background: rgba(143,131,227,0.12); }
+.st-resolved { color: #8ef0b5; border-color: rgba(60,210,120,0.45); background: rgba(60,210,120,0.1); }
+.st-closed, .st-wont_fix { color: #b6b8c4; border-color: rgba(182,184,196,0.35); background: rgba(182,184,196,0.07); }
+.fbb-stats .st-open { color: #8fd3ff; } .fbb-stats .st-in_progress { color: #ffd27a; }
+.fbb-stats .st-planned { color: #c9c2ff; } .fbb-stats .st-resolved { color: #8ef0b5; }
+.fbb-stats span[class^="st-"] b { color: var(--ink); }
+.fbt-body { padding: 0 14px 14px; }
+.fbt-msg { white-space: pre-wrap; word-break: break-word; margin: 2px 0 12px; color: var(--ink-dim); font-size: 14px; line-height: 1.6; }
+.fbt-files { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.fbt-file { padding: 0; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; cursor: zoom-in; background: rgba(0,0,0,0.35); width: 180px; height: 110px; }
+.fbt-file img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fbt-file.missing { cursor: default; opacity: 0.4; }
+.fbt-reply { margin: 0 0 12px; padding: 11px 13px; border-radius: 10px; border-left: 3px solid #a99ff0; background: rgba(143,131,227,0.1); }
+.fbt-reply b { font-size: 12px; color: #c9c2ff; }
+.fbt-reply p { margin: 5px 0 0; white-space: pre-wrap; font-size: 13.5px; line-height: 1.55; color: var(--ink); }
+.fbt-link { font-size: 12px; color: var(--ink-faint) !important; }
+.fbt-admin { margin-top: 14px; padding: 13px; border-radius: 10px; border: 1px dashed rgba(169,159,240,0.5); background: rgba(0,0,0,0.25); display: grid; gap: 10px; }
+.fbt-admin-h { font-family: var(--mono); font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase; color: #c9c2ff; }
+.fbt-priv { display: grid; gap: 4px; font-size: 12px; color: var(--ink-dim); word-break: break-all; }
+.fbt-priv span { display: inline-block; min-width: 72px; color: var(--ink-faint); font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; }
+.fbt-admin label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; color: var(--ink); }
+.fbt-admin select, .fbt-admin textarea {
+  padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(0,0,0,0.35); color: var(--ink);
+  font: 13.5px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.fbt-admin select { max-width: 220px; }
+.fbt-admin-actions { display: flex; align-items: center; gap: 10px; }
+.fbt-saved { margin-left: auto; font-size: 12px; color: var(--ink-faint); }
+.fbt-save, .fbt-del { height: 34px; padding: 0 14px; border-radius: 8px; cursor: pointer; font: 600 12.5px system-ui, sans-serif; }
+.fbt-save { background: #eceef6; color: #111; border: 1px solid #eceef6; }
+.fbt-del { background: transparent; color: #ff9aa5; border: 1px solid rgba(255,77,94,0.45); }
+.fbt-del:hover { background: rgba(255,77,94,0.12); }
+.fbb-lightbox { position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,0.88); display: flex; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out; }
+.fbb-lightbox[hidden] { display: none; }
+.fbb-lightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
+.fbb-lb-close { position: absolute; top: 16px; right: 16px; width: 36px; height: 36px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.3); background: rgba(20,20,20,0.8); color: #fff; cursor: pointer; }
+@media (max-width: 620px) {
+  .fbt-head { grid-template-columns: auto 1fr auto; grid-template-areas: "num type status" "title title title" "meta meta meta"; }
+  .fbt-type { justify-self: start; }
+  .fbt-file { width: calc(50% - 5px); }
+}
+.fb-note a { color: #c9c2ff; }
+.fb-done-link { margin-top: 12px !important; }
+.fb-done-link a { color: #c9c2ff; font-weight: 600; }

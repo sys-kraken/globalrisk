@@ -28,6 +28,7 @@
     { "src": "sst-colors.js", "use": "@vercel/static" },
     { "src": "satellite.min.js", "use": "@vercel/static" },
     { "src": "hls.light.min.js", "use": "@vercel/static" },
+    { "src": "feedback-board.js", "use": "@vercel/static" },
     { "src": "api/*.js", "use": "@vercel/node", "config": { "includeFiles": ["world-data.js", "lib/**"], "maxDuration": 30 } }
   ],
   "routes": [
@@ -39,6 +40,7 @@
     { "src": "/events", "dest": "/api/pages.js?t=events" },
     { "src": "/event/([^/]+)(?:/[^/]*)?", "dest": "/api/pages.js?t=event&id=$1" },
     { "src": "/guides", "dest": "/api/pages.js?t=guides" },
+    { "src": "/feedback", "dest": "/api/pages.js?t=feedback" },
     { "src": "/guides/([^/]+)", "dest": "/api/pages.js?t=guide&slug=$1" },
     { "src": "/el-nino", "dest": "/api/pages.js?t=enso" },
     { "src": "/api/enso", "dest": "/api/pages.js?t=ensodata" },
@@ -53,6 +55,7 @@
     { "src": "/api/events", "dest": "/api/events.js" },
     { "src": "/api/subscribe", "dest": "/api/subscribe.js" },
     { "src": "/api/feedback", "dest": "/api/feedback.js" },
+    { "src": "/api/firebase-config", "dest": "/api/firebase-config.js" },
     { "src": "/api/firms", "dest": "/api/firms.js" },
     { "src": "/api/flights", "dest": "/api/flights.js" },
     { "src": "/api/webcams", "dest": "/api/webcams.js" },

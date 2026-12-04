@@ -25,6 +25,7 @@ module.exports = async (req, res) => {
       case 'events': out = await R.eventsHub(); break;
       case 'guides': out = R.guidesHub(); break;
       case 'guide': out = R.guidePage(String(q.slug || '').toLowerCase()); break;
+      case 'feedback': out = R.feedbackBoard(); break;
       case 'enso': out = await require('../lib/site/enso').ensoPage(); break;
       case 'ensodata': out = await require('../lib/site/enso').ensoJson(); break;
       case 'sitemap': out = await R.sitemap(); break;
