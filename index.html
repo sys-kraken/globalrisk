@@ -1,44 +1,72 @@
 <!doctype html>
-
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>GlobalRisk | Live Global Risk Monitor & World News</title>
   <meta name="description" content="GlobalRisk is a real-time global risk monitoring platform for breaking world news, natural disasters, conflict, weather alerts, aviation activity, and live global events." />
-  <meta name="robots" content="index, follow" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
   <meta name="author" content="GlobalRisk" />
-  <meta name="keywords" content="global risk monitor, world news, live crisis map, natural disasters, severe weather, conflict monitoring, aviation activity, global alerts" />
-  <meta name="canonical" content="https://globalrisk.site/" />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="GlobalRisk" />
   <meta property="og:title" content="GlobalRisk | Live Global Risk Monitor & World News" />
   <meta property="og:description" content="Track global risk events in real time, including conflicts, disasters, weather alerts, aviation activity, and live global news." />
   <meta property="og:url" content="https://globalrisk.site/" />
-  <meta property="og:image" content="https://globalrisk.site/og-image.svg" />
+  <meta property="og:image" content="https://globalrisk.site/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Global Risk: live global risk monitor and world news" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="GlobalRisk | Live Global Risk Monitor & World News" />
   <meta name="twitter:description" content="GlobalRisk tracks global incidents, disasters, and breaking world news in near real time." />
-  <meta name="twitter:image" content="https://globalrisk.site/og-image.svg" />
+  <meta name="twitter:image" content="https://globalrisk.site/og-image.png" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
   <meta name="theme-color" content="#0d0d0d" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='42' fill='none' stroke='%23ffffff' stroke-width='6'/><circle cx='50' cy='50' r='10' fill='%23ff4d5e'/></svg>" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="/styles.css" />
   <link rel="canonical" href="https://globalrisk.site/" />
 
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "WebSite",
-    "name": "GlobalRisk",
-    "url": "https://globalrisk.site/",
-    "description": "Real-time global risk monitoring for conflicts, natural disasters, severe weather, aviation activity, and world news.",
-    "publisher": {
-      "@type": "Organization",
-      "name": "GlobalRisk"
-    },
-    "potentialAction": {
-      "@type": "SearchAction",
-      "target": "https://globalrisk.site/?q={search_term_string}",
-      "query-input": "required name=search_term_string"
-    }
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://globalrisk.site/#website",
+        "name": "GlobalRisk",
+        "alternateName": ["Global Risk", "globalrisk.site"],
+        "url": "https://globalrisk.site/",
+        "description": "Real-time global risk monitoring for conflicts, natural disasters, severe weather, aviation activity, and world news.",
+        "inLanguage": "en",
+        "publisher": { "@id": "https://globalrisk.site/#organization" }
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://globalrisk.site/#organization",
+        "name": "GlobalRisk",
+        "alternateName": "Global Risk",
+        "url": "https://globalrisk.site/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://globalrisk.site/icon-512.png",
+          "width": 512,
+          "height": 512
+        }
+      },
+      {
+        "@type": "WebApplication",
+        "name": "GlobalRisk Live Monitor",
+        "url": "https://globalrisk.site/",
+        "applicationCategory": "NewsApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "publisher": { "@id": "https://globalrisk.site/#organization" }
+      }
+    ]
   }
   </script>
 
@@ -49,9 +77,9 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="globe" aria-hidden="true"></div>
+      <img class="logo-mark" src="/logo.svg" alt="" width="34" height="34" />
       <div>
-        <h1>GLOBALRISK </h1>
+        <h1>Global Risk</h1>
         <div class="sub">Real-time Global Risk Monitoring</div>
       </div>
     </div>
@@ -712,8 +740,8 @@
       <div class="sf-top">
         <div class="sf-brand">
           <a class="brand sf-logo" href="/" aria-label="GlobalRisk home">
-            <div class="globe" aria-hidden="true"></div>
-            <div><div class="sf-name">GLOBALRISK</div><div class="sub">Real-time global risk monitoring</div></div>
+            <img class="logo-mark" src="/logo.svg" alt="" width="34" height="34" />
+            <div><div class="sf-name">Global Risk</div><div class="sub">Real-time global risk monitoring</div></div>
           </a>
           <p class="sf-blurb">Earthquakes, storms, wildfires, disaster alerts, weather and world news on one live map, drawn from public scientific and government feeds and always linked back to the source.</p>
         </div>

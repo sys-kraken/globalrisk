@@ -88,28 +88,13 @@ body {
 
 
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.brand .globe {
-  width: 34px; height: 34px; flex: none;
-  border-radius: 50%;
-  background:
-    radial-gradient(9px 9px at 11px 10px, rgba(255,255,255,0.9), transparent 60%),
-    conic-gradient(from 210deg, #1a1a1a, #4a4a4a, #1a1a1a);
-  border: 1px solid rgba(255,255,255,0.5);
-  box-shadow: 0 0 18px rgba(255,255,255,0.35), inset 0 0 12px rgba(0,0,0,0.6);
-  position: relative; animation: spin 26s linear infinite;
-}
-.brand .globe::after {
-  content: ""; position: absolute; inset: 4px; border-radius: 50%;
-  background: repeating-linear-gradient(0deg, transparent 0 5px, rgba(0,0,0,0.25) 5px 6px),
-              repeating-linear-gradient(90deg, transparent 0 6px, rgba(0,0,0,0.18) 6px 7px);
-  opacity: 0.5;
-}
+a.brand { text-decoration: none; color: inherit; }
+.logo-mark { width: 34px; height: 34px; flex: none; display: block; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.brand h1 {
-  font-size: 17px; letter-spacing: 3px; margin: 0; font-weight: 800;
-  background: linear-gradient(90deg, #ffffff, #9c9c9c);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+.brand h1, .brand .brand-name {
+  font-size: 19px; letter-spacing: -0.2px; margin: 0; font-weight: 600; line-height: 1.15;
+  color: #eceef6;
 }
 .brand .sub {
   font-family: var(--mono); font-size: 10px; letter-spacing: 1.5px;
@@ -1070,7 +1055,7 @@ body {
   gap: 36px 56px; position: relative; z-index: 1;
 }
 .sf-logo { text-decoration: none; color: inherit; width: fit-content; }
-.sf-name { font-size: 17px; font-weight: 800; letter-spacing: 3px; color: var(--ink); }
+.sf-name { font-size: 19px; font-weight: 600; letter-spacing: -0.2px; color: #eceef6; }
 .sf-blurb { margin: 18px 0 0; max-width: 46ch; font-size: 13.5px; line-height: 1.7; color: var(--ink-dim); }
 .sf-col { display: flex; flex-direction: column; gap: 11px; align-items: flex-start; }
 .sf-col h4 {
@@ -1162,6 +1147,9 @@ body {
   background: rgba(22,22,22,0.86); border: 1px solid var(--line); border-radius: 16px;
   box-shadow: 0 24px 60px rgba(0,0,0,0.24); padding: 28px 26px; color: var(--ink-dim);
 }
+.legal-card h1 {
+  margin: 0 0 18px; font-size: clamp(28px, 3vw, 42px); color: var(--ink); line-height: 1.15;
+}
 .legal-card h2 {
   margin: 0 0 18px; font-size: clamp(28px, 3vw, 42px); color: var(--ink);
 }
@@ -1231,8 +1219,8 @@ body {
   /* top bar → one compact row */
   .topbar { gap: 10px; padding: 10px 12px; }
   .brand { gap: 9px; }
-  .brand .globe { width: 28px; height: 28px; }
-  .brand h1 { font-size: 14px; letter-spacing: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brand .logo-mark { width: 28px; height: 28px; }
+  .brand h1, .brand .brand-name { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .brand > div { min-width: 0; overflow: hidden; }   /* title truncates, never wraps to a 2nd row */
   .brand .sub { display: none; }
   .live-pill { display: none; }                       /* free the row for the alerts bell */
@@ -1338,7 +1326,6 @@ body {
      90s marquee are textbook vestibular triggers, and this app runs them for
      hours. Loading spinners are deliberately kept below — they are bounded and
      they are the only signal that work is in flight. */
-  .brand .globe,          /* 26s rotation */
   .ticker .track,         /* marquee */
   .marker .ping,          /* expanding radar ring */
   .storm-pulse,
@@ -1793,7 +1780,7 @@ body {
 .facts dt { font-family: var(--mono); font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 4px; }
 .facts dd { margin: 0; color: var(--ink); font-size: 14px; line-height: 1.5; }
 .guide-body h2 { font-size: 22px !important; margin: 26px 0 10px !important; }
-.guide-body > h2:first-of-type { font-size: clamp(28px, 3vw, 42px) !important; margin: 0 0 18px !important; }
+.guide-body > h1:first-of-type { font-size: clamp(28px, 3vw, 42px) !important; margin: 0 0 18px !important; }
 @media (max-width: 600px) {
   .bar-row { grid-template-columns: 110px 1fr 32px; }
   .ev-table thead { display: none; }
@@ -1838,7 +1825,7 @@ body {
 @media (max-width: 620px) {
   /* header: drop the clock so the brand isn't truncated to "GLO…" */
   .readout { display: none; }
-  .brand h1 { font-size: 15px; }
+  .brand h1, .brand .brand-name { font-size: 16px; }
   .ticker { height: 32px; }
 
   /* briefing: compact preview, full text one tap away */
