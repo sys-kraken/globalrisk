@@ -157,6 +157,25 @@ const LABEL_SET = new Set(['USA','CAN','BRA','ARG','RUS','CHN','IND','AUS','ZAF'
   'IDN','PAK','MEX','COL','PER','CHL','SWE','NOR','FIN','POL','SDN','ETH','KEN','LBY','MLI',
   'NER','TCD','AGO','VEN','THA','VNM','MMR','AFG','IRQ','BOL','MOZ','MDG','SOM','NAM','GRL']);
 
+const LABEL_RANK = new Map([...LABEL_SET].map((id, i) => [id, i]));
+
+// Hide labels that would overlap one already placed. labelEls is sorted by
+// rank, so big countries win and small neighbours drop out (e.g. Japan vs
+// South Korea, Germany vs Poland) instead of printing on top of each other.
+// size is the font size in the same units as x/y.
+function declutterLabels(items) {
+  const placed = [];
+  for (const it of items) {
+    if (!it.show) { it.l.t.style.display = 'none'; continue; }
+    const w = it.l.t.textContent.length * it.size * 0.66 + it.size * 0.6;
+    const h = it.size * 1.25;
+    const box = { x0: it.x - w / 2, x1: it.x + w / 2, y0: it.y - h, y1: it.y + h * 0.3 };
+    const hit = placed.some((b) => box.x0 < b.x1 && box.x1 > b.x0 && box.y0 < b.y1 && box.y1 > b.y0);
+    it.l.t.style.display = hit ? 'none' : '';
+    if (!hit) placed.push(box);
+  }
+}
+
 // NASA "Blue Marble" equirectangular basemap (public domain). Maps lon/lat
 // linearly, so it lines up exactly with the SVG projection, markers and labels.
 // Served by GIBS with open CORS, so the canvas can read it without a proxy.
@@ -430,8 +449,9 @@ function buildMap() {
     t.setAttribute('class', 'clabel'); t.setAttribute('font-size', 9);
     t.textContent = ((f.properties && f.properties.name) || f.id).toUpperCase();
     gl.appendChild(t);
-    state.labelEls.push({ t, base: 9, bx: x, by: y, lon: c[0], lat: c[1] });
+    state.labelEls.push({ t, base: 9, bx: x, by: y, lon: c[0], lat: c[1], rank: LABEL_RANK.get(f.id) });
   }
+  state.labelEls.sort((a, b) => a.rank - b.rank);   // declutter keeps the higher-ranked label
   buildGlobe();          // globe layers sit under labels + markers
   svg.appendChild(gl);
 
@@ -816,16 +836,18 @@ function updateGlobeMarkers() {
   }
 }
 function updateGlobeLabels() {
+  const items = [];
   for (const l of state.labelEls) {
     const p = globeProject(l.lon, l.lat);
     // hide labels near the limb — they bunch up unreadably at the edge
     if (!p.vis || p.z < 0.15 || globeDeep
-      || p.x < -200 || p.x > 1200 || p.y < -200 || p.y > 700) { l.t.style.display = 'none'; continue; }
-    l.t.style.display = '';
+      || p.x < -200 || p.x > 1200 || p.y < -200 || p.y > 700) { items.push({ l, show: false }); continue; }
     l.t.setAttribute('x', p.x.toFixed(1));
     l.t.setAttribute('y', p.y.toFixed(1));
     l.t.setAttribute('font-size', 9);
+    items.push({ l, show: true, x: p.x, y: p.y, size: 9 });
   }
+  declutterLabels(items);
 }
 
 /* ---- satellite texture on the sphere --------------------------------- */
@@ -3906,7 +3928,6 @@ function setMapMode(mode) {
     markGlobeDirty();
   } else {
     for (const l of state.labelEls) {
-      l.t.style.display = '';
       l.t.setAttribute('x', l.bx); l.t.setAttribute('y', l.by);
     }
     updateView();
@@ -3932,6 +3953,7 @@ function updateView() {
   }
   for (const m of state.fireEls) m.el.setAttribute('r', (m.r * f).toFixed(2));
   for (const l of state.labelEls) l.t.setAttribute('font-size', (l.base * f).toFixed(2));
+  if (!state.globe.on) declutterLabels(state.labelEls.map((l) => ({ l, show: true, x: l.bx, y: l.by, size: l.base * f })));
 }
 function zoomAt(factor, cx, cy) {
   const r = stage.getBoundingClientRect();
@@ -4788,19 +4810,37 @@ async function runNews(opts = {}) {
 
 /* ---- trending topics (derived from current headlines) ---------------- */
 function buildTrends(articles) {
-  const counts = new Map(), display = new Map();
   const skip = new Set([...STOPWORDS]);
   if (state.country) state.country.name.toLowerCase().split(/\s+/).forEach((w) => skip.add(w));
-  for (const a of articles) {
-    const seen = new Set();
-    const matches = a.title.match(/\b[A-Z][A-Za-z'’]{3,}\b/g) || [];
-    for (const w of matches) {
+  // Words per headline, with possessives stripped ("Eisenkot's" -> "Eisenkot").
+  const display = new Map();
+  const docs = articles.map((a) => {
+    const words = new Set();
+    for (const raw of a.title.match(/\b[A-Z][A-Za-z'’]{3,}/g) || []) {
+      const w = raw.replace(/['’]s?$/i, '');
       const k = w.toLowerCase();
-      if (skip.has(k) || seen.has(k)) continue;
-      seen.add(k);
-      counts.set(k, (counts.get(k) || 0) + 1);
+      if (w.length < 4 || skip.has(k)) continue;
+      words.add(k);
       if (!display.has(k)) display.set(k, w);
     }
+    return words;
+  });
+  // Fold adjectives into the country/name they come from when both appear:
+  // Russian -> Russia, Iranian -> Iran, Ukrainian -> Ukraine, Israeli -> Israel.
+  const vocab = new Set(display.keys());
+  const STEMS = [[/n$/, ''], [/ian$/, ''], [/ian$/, 'e'], [/ian$/, 'ia'], [/an$/, 'a'], [/i$/, ''], [/ese$/, 'a'], [/ish$/, '']];
+  const canon = (k) => {
+    for (const [re, rep] of STEMS) {
+      if (!re.test(k)) continue;
+      const stem = k.replace(re, rep);
+      if (stem !== k && stem.length >= 4 && vocab.has(stem)) return stem;
+    }
+    return k;
+  };
+  const counts = new Map();
+  for (const words of docs) {
+    const seen = new Set([...words].map(canon));
+    for (const k of seen) counts.set(k, (counts.get(k) || 0) + 1);
   }
   const top = [...counts.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 12);
   const row = $('#trends-row'), chips = $('#trend-chips');

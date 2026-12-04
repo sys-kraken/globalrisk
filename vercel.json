@@ -31,6 +31,7 @@
     { "src": "api/*.js", "use": "@vercel/node", "config": { "includeFiles": ["world-data.js", "lib/**"] } }
   ],
   "routes": [
+    { "src": "/(.*)", "has": [{ "type": "host", "value": "www.globalrisk.site" }], "status": 308, "headers": { "Location": "https://globalrisk.site/$1" } },
     { "src": "/sitemap.xml", "dest": "/api/pages.js?t=sitemap" },
     { "src": "/api/briefing", "dest": "/api/pages.js?t=briefing" },
     { "src": "/countries", "dest": "/api/pages.js?t=countries" },
