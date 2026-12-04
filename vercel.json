@@ -58,6 +58,7 @@
     { "src": "/api/firebase-config", "dest": "/api/firebase-config.js" },
     { "src": "/api/firms", "dest": "/api/firms.js" },
     { "src": "/api/flights", "dest": "/api/flights.js" },
+    { "src": "/api/radio", "dest": "/api/radio.js" },
     { "src": "/api/webcams", "dest": "/api/webcams.js" },
     { "src": "/api/weather", "dest": "/api/weather.js" },
     { "src": "/robots.txt", "dest": "/robots.txt" },

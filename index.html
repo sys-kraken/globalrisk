@@ -80,7 +80,6 @@
       <img class="logo-mark" src="/logo.svg" alt="" width="34" height="34" />
       <div>
         <h1>Global Risk</h1>
-        <div class="sub">Real-time Global Risk Monitoring</div>
       </div>
     </div>
     <div class="spacer"></div>
@@ -160,6 +159,28 @@
     </div>
     <div class="wn-list" id="wn-list" hidden></div>
   </div>
+
+  <!-- DAILY BRIEFING banner: original summary written from the live event data (see /api/briefing).
+       Sits right under the ticker and the "what's new" bar; the tab below opens the full text. -->
+  <section class="briefing briefing-top collapsed" id="sec-briefing" aria-label="Daily global risk briefing">
+    <h2 class="briefing-h">
+      <button type="button" class="briefing-bar" id="briefing-toggle" aria-expanded="false" aria-controls="briefing-body">
+        <svg class="bb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>
+        <span class="bb-title">Today's briefing</span>
+        <span class="bb-date" id="briefing-date"></span>
+        <span class="sr" id="briefing-hint">Show</span>
+      </button>
+    </h2>
+    <div id="briefing-body" hidden>
+      <p class="briefing-intro">A plain-language summary of what the data shows right now, written by GlobalRisk from the latest USGS, NASA and GDACS feeds, not copied from any news site.</p>
+      <div class="briefing-live" id="briefing-live">
+        <p>Loading the latest briefing…</p>
+      </div>
+    </div>
+    <button type="button" class="bb-tab" id="briefing-tab" aria-controls="briefing-body" tabindex="-1" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+  </section>
 
   <aside class="country-drawer" id="country-drawer" aria-hidden="true">
     <div class="cd-header">
@@ -351,21 +372,6 @@
   </div>
 
   <div class="wrap">
-    <!-- DAILY BRIEFING: original summary written from the live event data (see /api/briefing) -->
-    <section class="info-section briefing briefing-top" id="sec-briefing" aria-label="Daily global risk briefing">
-      <div class="briefing-head">
-        <h2>Today's global risk briefing</h2>
-        <button type="button" class="briefing-toggle" id="briefing-toggle" aria-expanded="true" aria-controls="briefing-body">Hide</button>
-      </div>
-      <div id="briefing-body">
-        <p class="briefing-intro">A plain-language summary of what the data shows right now, written by GlobalRisk from the latest USGS, NASA and GDACS feeds, not copied from any news site.</p>
-        <div class="briefing-live" id="briefing-live">
-          <p>Loading the latest briefing…</p>
-        </div>
-        <button type="button" class="briefing-more" id="briefing-more" aria-expanded="false">Read the full briefing</button>
-      </div>
-    </section>
-
     <!-- MAP + COUNTRY PANEL -->
     <div class="map-grid">
       <section class="panel map-panel" id="sec-map">
@@ -395,6 +401,7 @@
           <div class="map-tooltip" id="map-tooltip"></div>
           <div class="event-detail" id="event-detail" hidden></div>
           <div class="cam-card" id="cam-card" hidden></div>
+          <div class="radio-card" id="radio-card" hidden></div>
 
           <!-- Right-hand stacks: panels flow down/up instead of stacking on top of
            each other, so any combination of them can be open at once. -->
@@ -483,6 +490,9 @@
           <span class="layer-toggle cm off" id="toggle-cams"
             title="Public traffic cameras — click one for the authority's live view"><span
               class="swatch"></span>Cameras<span id="cam-count"></span></span>
+          <span class="layer-toggle rd off" id="toggle-radio"
+            title="Internet radio stations around the world — click a pin to listen"><span
+              class="swatch"></span>Radio<span id="radio-count"></span></span>
           <span class="layer-toggle en off" id="toggle-enso" title="El Niño: NASA sea temperature compared with usual, with the Niño regions outlined"><span class="swatch"></span>El Niño</span>
           <span class="layer-toggle wx off" id="toggle-wx" title="Weather: live satellite and rain imagery, plus wind, temperature, humidity and pressure forecasts"><span class="swatch"></span>Weather</span>
           <span class="grow"></span>
@@ -665,79 +675,32 @@
       <button type="button" class="news-more" id="news-more" aria-expanded="false" hidden>Show more stories</button>
     </section>
 
-    <section class="info-section info-collapse" id="sec-guide" aria-label="How to read this dashboard">
-      <details data-key="guide">
-      <summary><h2>How to read this dashboard</h2><span class="ic-hint">Map, severity levels and data freshness</span></summary>
-      <div class="info-grid">
-        <article class="info-card">
-          <h3>Reading the map</h3>
-          <p>Each marker is one reported event. Select a marker to see its type, severity, time and a link to the original report. Use the buttons under the map to switch layers on and off, change the base map, or flip between the globe and the flat view. Active tropical storms are drawn with their recent track and forecast cone where the sources provide them.</p>
-        </article>
-
-        <article class="info-card">
-          <h3>Severity levels</h3>
-          <p>Every event is rated low, moderate, high or extreme. For earthquakes we map magnitude to these levels: under 4 is low, 4 to 4.9 moderate, 5 to 5.9 high, and 6 or more extreme. For disaster alerts we translate GDACS's Orange and Red levels to high and extreme. These ratings are ours and estimate potential concern, not confirmed damage.</p>
-        </article>
-
-        <article class="info-card">
-          <h3>How fresh is the data?</h3>
-          <p>Earthquake and alert feeds are checked every few minutes and storm tracks every fifteen. Sources publish at their own pace, so an event can appear minutes or hours after it happens, and early details such as magnitude are often revised. Every item shows its source so you can check the latest figures there.</p>
-        </article>
-
-        <article class="info-card">
-          <h3>What this is not</h3>
-          <p>GlobalRisk is a situational-awareness tool built from public data. It is not an emergency warning system and it does not predict events. For evacuation orders and safety instructions, follow your national and local authorities.</p>
-        </article>
-
-        <article class="info-card wide">
-          <h3>Go deeper</h3>
-          <p>
-            Browse <a href="/countries">risk by country</a> for maps and recent activity, or the list of <a href="/events">significant events</a>.
-            New to the terms? Start with <a href="/guides/earthquake-magnitude-explained">earthquake magnitude explained</a>,
-            <a href="/guides/gdacs-alert-levels-explained">GDACS alert levels</a>,
-            <a href="/guides/tropical-cyclone-categories-explained">cyclone categories</a> and
-            <a href="/guides/how-satellite-fire-detection-works">how satellites detect wildfires</a>,
-            or read our full <a href="/methodology">methodology and source list</a>.
-          </p>
-        </article>
+    <section class="info-section info-combined" id="sec-about" aria-labelledby="about-h">
+      <h2 id="about-h">About GlobalRisk</h2>
+      <p class="info-kicker">How to read the dashboard, sources, methodology and contact</p>
+      <p class="info-lead">GlobalRisk is a real-time global risk monitoring platform that aggregates and visualizes publicly available information about conflicts, natural disasters, severe weather, aviation activity and other significant events.</p>
+      <div class="info-cols">
+        <div id="sec-guide">
+          <h3 class="info-sub">How to read this dashboard</h3>
+          <table class="info-table"><tbody>
+          <tr><th scope="row">Reading the map</th><td>Each marker is one reported event. Select a marker to see its type, severity, time and a link to the original report. Use the buttons under the map to switch layers on and off, change the base map, or flip between the globe and the flat view. Active tropical storms are drawn with their recent track and forecast cone where the sources provide them.</td></tr>
+          <tr><th scope="row">Severity levels</th><td>Every event is rated low, moderate, high or extreme. For earthquakes we map magnitude to these levels: under 4 is low, 4 to 4.9 moderate, 5 to 5.9 high, and 6 or more extreme. For disaster alerts we translate GDACS's Orange and Red levels to high and extreme. These ratings are ours and estimate potential concern, not confirmed damage.</td></tr>
+          <tr><th scope="row">How fresh is the data?</th><td>Earthquake and alert feeds are checked every few minutes and storm tracks every fifteen. Sources publish at their own pace, so an event can appear minutes or hours after it happens, and early details such as magnitude are often revised. Every item shows its source so you can check the latest figures there.</td></tr>
+          <tr><th scope="row">What this is not</th><td>GlobalRisk is a situational-awareness tool built from public data. It is not an emergency warning system and it does not predict events. For evacuation orders and safety instructions, follow your national and local authorities.</td></tr>
+          <tr><th scope="row">Go deeper</th><td>Browse <a href="/countries">risk by country</a> for maps and recent activity, or the list of <a href="/events">significant events</a>. New to the terms? Start with <a href="/guides/earthquake-magnitude-explained">earthquake magnitude explained</a>, <a href="/guides/gdacs-alert-levels-explained">GDACS alert levels</a>, <a href="/guides/tropical-cyclone-categories-explained">cyclone categories</a> and <a href="/guides/how-satellite-fire-detection-works">how satellites detect wildfires</a>, or read our full <a href="/methodology">methodology and source list</a>.</td></tr>
+          </tbody></table>
+        </div>
+        <div>
+          <h3 class="info-sub">About the data</h3>
+          <table class="info-table"><tbody>
+          <tr><th scope="row">Data Sources</th><td>GlobalRisk draws on public news feeds, official emergency-management and geological sources, satellite and fire detection systems, aviation tracking data, and other reputable public data providers. Examples include Google News, USGS earthquake feeds, NASA EONET, GDACS, NOAA, and public aviation trackers where available.</td></tr>
+          <tr><th scope="row">Methodology</th><td>Events are collected from multiple sources, normalized into a common schema, categorized by type and severity, filtered for relevance, and displayed on the map and feed in near real time. Source quality, reporting lag, and regional coverage can vary by feed and by event. <a href="/methodology">Read the full methodology and source list</a> or the <a href="/about">About page</a>.</td></tr>
+          <tr><th scope="row">Important disclaimer</th><td>This dashboard is for informational and situational-awareness purposes only. Data may be delayed, incomplete, or occasionally inaccurate. It is not an official emergency warning system and should not replace local authorities, official alerts, or professional guidance.</td></tr>
+          <tr><th scope="row">Contact</th><td>For questions, corrections, media inquiries, or partnership opportunities, contact <a href="mailto:hello@globalrisk.site">hello@globalrisk.site</a>.</td></tr>
+          <tr><th scope="row">Privacy Policy</th><td>We may use limited analytics, advertising technology, and standard browser cookies to measure site traffic, improve performance, and support the service. We do not sell personal data. We use these tools only to understand usage patterns and to serve relevant advertisements in accordance with applicable privacy laws and platform policies.</td></tr>
+          </tbody></table>
+        </div>
       </div>
-      </details>
-    </section>
-
-    <section class="info-section info-collapse" id="sec-about" aria-label="About GlobalRisk">
-      <details data-key="about">
-      <summary><h2>About GlobalRisk</h2><span class="ic-hint">Sources, methodology, disclaimer and contact</span></summary>
-      <blockquote>
-        GlobalRisk is a real-time global risk monitoring platform that aggregates and visualizes publicly available information about conflicts, natural disasters, severe weather, aviation activity and other significant events.
-      </blockquote>
-
-      <div class="info-grid">
-        <article class="info-card">
-          <h3>Data Sources</h3>
-          <p>GlobalRisk draws on public news feeds, official emergency-management and geological sources, satellite and fire detection systems, aviation tracking data, and other reputable public data providers. Examples include Google News, USGS earthquake feeds, NASA EONET, GDACS, NOAA, and public aviation trackers where available.</p>
-        </article>
-
-        <article class="info-card">
-          <h3>Methodology</h3>
-          <p>Events are collected from multiple sources, normalized into a common schema, categorized by type and severity, filtered for relevance, and displayed on the map and feed in near real time. Source quality, reporting lag, and regional coverage can vary by feed and by event. <a href="/methodology">Read the full methodology and source list</a> or the <a href="/about">About page</a>.</p>
-        </article>
-
-        <article class="info-card">
-          <h3>Important disclaimer</h3>
-          <p>This dashboard is for informational and situational-awareness purposes only. Data may be delayed, incomplete, or occasionally inaccurate. It is not an official emergency warning system and should not replace local authorities, official alerts, or professional guidance.</p>
-        </article>
-
-        <article class="info-card">
-          <h3>Contact</h3>
-          <p>For questions, corrections, media inquiries, or partnership opportunities, contact <a href="mailto:hello@globalrisk.site">hello@globalrisk.site</a>.</p>
-        </article>
-
-        <article class="info-card wide">
-          <h3>Privacy Policy</h3>
-          <p>We may use limited analytics, advertising technology, and standard browser cookies to measure site traffic, improve performance, and support the service. We do not sell personal data. We use these tools only to understand usage patterns and to serve relevant advertisements in accordance with applicable privacy laws and platform policies.</p>
-        </article>
-      </div>
-      </details>
     </section>
 
     <footer class="site-footer">
@@ -745,7 +708,7 @@
         <div class="sf-brand">
           <a class="brand sf-logo" href="/" aria-label="GlobalRisk home">
             <img class="logo-mark" src="/logo.svg" alt="" width="34" height="34" />
-            <div><div class="sf-name">Global Risk</div><div class="sub">Real-time global risk monitoring</div></div>
+            <div class="sf-name">Global Risk</div>
           </a>
           <p class="sf-blurb">Earthquakes, storms, wildfires, disaster alerts, weather and world news on one live map, drawn from public scientific and government feeds and always linked back to the source.</p>
         </div>
@@ -939,18 +902,34 @@
       };
     </script>
     <script>
-      /* Briefing show/hide. Expanded by default; a visitor who hides it stays hidden on later visits. */
+      /* Briefing banner. Always starts collapsed to one line; the bar or the tab opens it. */
       (function () {
-        var sec = document.getElementById('sec-briefing'), btn = document.getElementById('briefing-toggle');
-        if (!sec || !btn) return;
-        function set(collapsed, save) {
+        var sec = document.getElementById('sec-briefing'), btn = document.getElementById('briefing-toggle'),
+            body = document.getElementById('briefing-body'), hint = document.getElementById('briefing-hint'),
+            date = document.getElementById('briefing-date');
+        if (!sec || !btn || !body) return;
+        if (date) date.textContent = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+        function set(collapsed) {
           sec.classList.toggle('collapsed', collapsed);
-          btn.textContent = collapsed ? 'Show' : 'Hide';
+          body.hidden = collapsed;
+          if (hint) hint.textContent = collapsed ? 'Show' : 'Hide';
           btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-          if (save) { try { localStorage.setItem('gr-briefing-collapsed', collapsed ? '1' : '0'); } catch (e) {} }
         }
-        try { if (localStorage.getItem('gr-briefing-collapsed') === '1') set(true, false); } catch (e) {}
-        btn.addEventListener('click', function () {set(!sec.classList.contains('collapsed'), true);});
+        function toggle() { set(!sec.classList.contains('collapsed')); }
+        btn.addEventListener('click', toggle);
+        var tab = document.getElementById('briefing-tab');
+        if (tab) tab.addEventListener('click', toggle);
+        /* Stick right under the ticker, and under the "what's new" bar while it is showing. */
+        var ticker = document.getElementById('ticker'), wn = document.getElementById('whatsnew');
+        function place() {
+          var top = 0;
+          if (ticker && getComputedStyle(ticker).position === 'sticky') top = (parseFloat(getComputedStyle(ticker).top) || 0) + ticker.offsetHeight;
+          if (wn && !wn.hidden) top += wn.querySelector('.wn-bar') ? wn.querySelector('.wn-bar').offsetHeight + 1 : wn.offsetHeight;
+          document.documentElement.style.setProperty('--brief-top', top + 'px');
+        }
+        place();
+        window.addEventListener('resize', place);
+        if (wn && window.MutationObserver) new MutationObserver(place).observe(wn, { attributes: true, attributeFilter: ['hidden'] });
       })();
     </script>
     <script>
@@ -959,13 +938,6 @@
       (function () {
         var NEWS_PREVIEW = 8;
 
-        // Briefing preview → full text.
-        var sec = document.getElementById('sec-briefing'), more = document.getElementById('briefing-more');
-        if (sec && more) more.addEventListener('click', function () {
-          var full = sec.classList.toggle('full');
-          more.textContent = full ? 'Show less' : 'Read the full briefing';
-          more.setAttribute('aria-expanded', full ? 'true' : 'false');
-        });
 
         // News: first few stories, then "show more". app.js re-renders the grid, so watch it.
         var news = document.getElementById('sec-news'), grid = document.getElementById('news-grid'),
@@ -1008,29 +980,62 @@
         if (phone) { if (phone.addEventListener) phone.addEventListener('change', syncAcc); else if (phone.addListener) phone.addListener(syncAcc); }
         syncAcc();
 
-        // Collapsible explainer sections: closed by default, remember the visitor's
-        // choice, and open when linked to directly (e.g. /#sec-guide).
-        var panels = Array.prototype.slice.call(document.querySelectorAll('.info-collapse details[data-key]'));
-        function openForHash() {
-          panels.forEach(function (d) { if (location.hash && location.hash === '#' + d.parentNode.id) d.open = true; });
-        }
-        panels.forEach(function (d) {
-          var k = 'gr.panel.' + d.getAttribute('data-key');
-          try { if (localStorage.getItem(k) === '1') d.open = true; } catch (e) {}
-          d.addEventListener('toggle', function () { try { localStorage.setItem(k, d.open ? '1' : '0'); } catch (e) {} });
-        });
-        openForHash();
-        window.addEventListener('hashchange', openForHash);
       })();
     </script>
     <script>
       /* Daily briefing: written server-side from the latest event data and injected here.
          The section keeps its static explanatory text if the request fails. */
+      /* Turn the server's flowing briefing (paragraphs, a list, a source line) into one
+         two-column table, topic on the left and detail on the right, so it scans at a glance. */
+      function gridify(el) {
+        var cards = [], table = null, foot = null, plain = 0;
+        function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+        Array.prototype.forEach.call(el.children, function (n, i) {
+          var tag = n.tagName;
+          if (tag === 'H3') {
+            if (/^Briefing for /.test(n.textContent.trim())) return;
+            var ul = n.nextElementSibling;
+            if (ul && ul.tagName === 'UL') {
+              var rows = Array.prototype.map.call(ul.querySelectorAll('li'), function (li) {
+                var a = li.querySelector('a'), when = li.querySelector('.dim'),
+                    txt = (a ? a.textContent : li.textContent).trim(), mm = /^M(\d+(?:\.\d+)?)\s+(.*)$/.exec(txt);
+                var place = mm ? mm[2] : txt, link = a ? '<a href="' + esc(a.getAttribute('href')) + '">' + esc(place) + '</a>' : esc(place);
+                return '<tr><td class="bt-mag">' + (mm ? esc(mm[1]) : '') + '</td><td>' + link + '</td><td class="bt-when">' +
+                  esc(when ? when.textContent.replace(/^[\s—-]+/, '') : '') + '</td></tr>';
+              }).join('');
+              table = '<tr><th scope="row">' + esc(n.textContent.trim()) + '</th><td>' +
+                '<table class="btable"><thead><tr><th>Mag</th><th>Location</th><th>When</th></tr></thead><tbody>' + rows + '</tbody></table></td></tr>';
+            }
+            return;
+          }
+          if (tag === 'P' && n.classList.contains('dim')) { foot = n.innerHTML; return; }
+          if (tag !== 'P') return;
+          var first = n.firstElementChild, title;
+          if (first && first.tagName === 'STRONG' && n.firstChild === first && /:$/.test(first.textContent.trim())) {
+            title = first.textContent.trim().replace(/:$/, '');
+            first.remove();
+          } else {
+            title = plain++ === 0 ? 'Last 24 hours' : 'Strongest quake';
+          }
+          cards.push('<tr><th scope="row">' + esc(title) + '</th><td>' + n.innerHTML.trim() + '</td></tr>');
+        });
+        if (!cards.length && !table) return;
+        el.innerHTML = '<table class="bsheet"><tbody>' + cards.join('') + (table || '') + '</tbody></table>' + (foot ? '<p class="bfoot">' + foot + '</p>' : '');
+        el.classList.add('is-grid');
+      }
       (function () {
         var el = document.getElementById('briefing-live');
         if (!el || !window.fetch) return;
         fetch('/api/briefing').then(function (r) {return r.ok ? r.text() : Promise.reject();})
-          .then(function (html) {if (html) el.innerHTML = html;})
+          .then(function (html) {
+            if (!html) return;
+            el.innerHTML = html;
+            /* The briefing opens with "Briefing for 4 Dec 2026": show that date in the bar. */
+            var h = el.querySelector('h3'), d = document.getElementById('briefing-date'),
+                m = h && /^Briefing for (.+)$/.exec(h.textContent.trim());
+            if (m && d) d.textContent = m[1];
+            gridify(el);
+          })
           .catch(function () {
             el.innerHTML = '<p>Live briefing is temporarily unavailable. Browse the <a href="/events">latest significant events</a> or the <a href="/countries">country index</a>.</p>';
           });

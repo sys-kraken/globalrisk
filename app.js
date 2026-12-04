@@ -756,6 +756,10 @@ function buildGlobe() {
   camCanvas.className = 'cam-canvas';
   stage.appendChild(camCanvas);      // fixed ground installations, under the aircraft
 
+  radioCanvas = document.createElement('canvas');
+  radioCanvas.className = 'cam-canvas radio-canvas';
+  stage.appendChild(radioCanvas);    // radio stations, same plane as the cameras
+
   flightCanvas = document.createElement('canvas');
   flightCanvas.className = 'flight-canvas';
   stage.appendChild(flightCanvas);   // above the orbits — aircraft fly over everything
@@ -3492,6 +3496,217 @@ function syncCams() {
   setCamNote();
 }
 
+/* ==========================================================================
+   Radio stations — internet radio from the Radio Browser directory, pinned
+   where each station says it is. Click a pin to listen.
+   ========================================================================== */
+const RADIO_COLOR = '#58c4ff';
+let radioCanvas = null, radios = [], radioHits = [], radioHitN = 0;
+let radioOn = false, radioLoading = false, radioBox = null, radioTotal = 0, radioErr = '', radioRetryAt = 0;
+let radioOpen = null, radioAudio = null, radioHls = null;
+const regionName = (() => {
+  try { const d = new Intl.DisplayNames(['en'], { type: 'region' }); return (cc) => { try { return cc ? d.of(cc) : ''; } catch (e) { return cc; } }; }
+  catch (e) { return (cc) => cc || ''; }
+})();
+
+function radioBoxStale(b) {
+  if (!radioBox) return true;
+  if (radioBox.whole !== b.whole) return true;
+  if (b.whole) return false;
+  const inside = (v, lo, hi) => (lo <= hi ? v >= lo && v <= hi : v >= lo || v <= hi);
+  return !(inside(b.w, radioBox.w, radioBox.e) && inside(b.e, radioBox.w, radioBox.e)
+    && b.s >= radioBox.s && b.n <= radioBox.n);
+}
+
+async function refreshRadio(force) {
+  if (!radioOn || !state.globe.on || radioLoading) return;
+  if (!force && Date.now() < radioRetryAt) return;
+  const box = viewBBox(stageMetrics());
+  if (!box) return;
+  if (!force && !radioBoxStale(box)) return;
+  radioLoading = true;
+  try {
+    const q = box.whole ? '?limit=4000'
+      : '?limit=4000&bbox=' + [box.w, box.s, box.e, box.n].map((v) => v.toFixed(2)).join(',');
+    const data = await jget('/api/radio' + q);
+    if (!radioOn) return;
+    radioErr = data.error || '';
+    // The directory can be slow to answer the first time; try again shortly
+    // instead of leaving the layer empty until the view moves.
+    if (radioErr && !(data.stations || []).length) { radioRetryAt = Date.now() + 8000; return; }
+    radioTotal = data.total || radioTotal;
+    radios = (data.stations || []).map((r) => ({
+      id: r[0], lat: r[1], lon: r[2], name: r[3], url: r[4], cc: r[5], tags: r[6], codec: r[7], br: r[8], hls: !!r[9], home: r[10],
+    }));
+    radioBox = box;
+    const n = $('#radio-count');
+    if (n) n.textContent = radios.length ? ' · ' + radios.length : '';
+    markGlobeDirty();
+  } catch (e) {
+    radioErr = 'Radio directory unavailable';
+    radioRetryAt = Date.now() + 8000;
+  } finally {
+    radioLoading = false;
+  }
+}
+
+function drawRadio(met) {
+  if (!radioCanvas) return;
+  const m = met || stageMetrics();
+  if (!m.w) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cw = Math.round(m.w * dpr), ch = Math.round(m.h * dpr);
+  if (radioCanvas.width !== cw || radioCanvas.height !== ch) { radioCanvas.width = cw; radioCanvas.height = ch; }
+  const ctx = radioCanvas.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+  radioHitN = 0;
+  if (!radioOn || !radios.length) return;
+
+  const s = m.s * dpr, offX = (cw - W * s) / 2, offY = (ch - H * s) / 2;
+  const r = (globeTileZoom >= 6 ? 4.8 : 3.4) * dpr;
+  const gl = state.globe, R = globeR();
+  const cosp0 = Math.cos(gl.lat * RAD), sinp0 = Math.sin(gl.lat * RAD), lon0 = gl.lon;
+  const pts = [];
+  let open = null;
+  for (const st of radios) {
+    const lam = (st.lon - lon0) * RAD, phi = st.lat * RAD;
+    const cosp = Math.cos(phi), sinp = Math.sin(phi), cosl = Math.cos(lam);
+    if (sinp0 * sinp + cosp0 * cosp * cosl < 0) continue;          // far side of the globe
+    const x = offX + (GX + R * cosp * Math.sin(lam)) * s;
+    const y = offY + (GY - R * (cosp0 * sinp - sinp0 * cosp * cosl)) * s;
+    if (x < -20 || y < -20 || x > cw + 20 || y > ch + 20) continue;
+    if (radioOpen && radioOpen.id === st.id) open = [x, y];
+    else pts.push(x, y);
+    const h = radioHits[radioHitN] || (radioHits[radioHitN] = { st: null, x: 0, y: 0, r: 0 });
+    h.st = st; h.x = x / dpr; h.y = y / dpr; h.r = Math.max(6, r / dpr + 3);
+    radioHitN++;
+  }
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i += 2) { ctx.moveTo(pts[i] + r, pts[i + 1]); ctx.arc(pts[i], pts[i + 1], r, 0, 6.283); }
+  ctx.fillStyle = RADIO_COLOR;
+  ctx.globalAlpha = 0.9;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = 'rgba(8,10,16,0.9)';
+  ctx.lineWidth = 0.9 * dpr;
+  ctx.stroke();
+  if (open) {                                     // the station you are listening to
+    ctx.beginPath(); ctx.arc(open[0], open[1], r + 3.5 * dpr, 0, 6.283); ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.beginPath(); ctx.arc(open[0], open[1], r + 1 * dpr, 0, 6.283); ctx.fillStyle = RADIO_COLOR; ctx.fill();
+  }
+}
+
+function radioUnder(cx, cy) {
+  let best = null, bestD = Infinity;
+  for (let i = 0; i < radioHitN; i++) {
+    const h = radioHits[i];
+    const d = Math.hypot(h.x - cx, h.y - cy);
+    if (d < h.r && d < bestD) { bestD = d; best = h.st; }
+  }
+  return best;
+}
+function radioTip(st) {
+  return '<div class="tt-title">' + flagImg(st.cc) + ' ' + escapeHtml(st.name) + '</div>'
+    + '<div class="tt-meta">' + escapeHtml([regionName(st.cc), st.tags].filter(Boolean).join(' · ')) + '</div>'
+    + '<span class="tt-sev" style="background:rgba(88,196,255,0.14);color:' + RADIO_COLOR
+    + ';border:1px solid rgba(88,196,255,0.45)">Click to listen</span>';
+}
+
+function stopRadioAudio() {
+  if (radioHls) { try { radioHls.destroy(); } catch (e) { /* already gone */ } radioHls = null; }
+  if (radioAudio) { radioAudio.pause(); radioAudio.removeAttribute('src'); radioAudio.load(); }
+}
+function radioState(txt, cls) {
+  const b = $('#radio-card .rc-state');
+  if (b) { b.textContent = txt; b.className = 'rc-state ' + (cls || ''); }
+  const btn = $('#radio-card .rc-play');
+  if (btn) {
+    const playing = cls === 'live';
+    btn.innerHTML = playing ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>';
+    btn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  }
+}
+async function playRadio(st) {
+  if (!radioAudio) {
+    radioAudio = new Audio();
+    radioAudio.preload = 'none';
+    radioAudio.volume = +(localStorage.getItem('gr-radio-vol') || 0.8);
+    radioAudio.addEventListener('playing', () => radioState('LIVE', 'live'));
+    radioAudio.addEventListener('waiting', () => radioState('BUFFERING', 'wait'));
+    radioAudio.addEventListener('pause', () => { if (radioOpen) radioState('PAUSED', ''); });
+    radioAudio.addEventListener('error', () => { if (radioOpen && radioAudio.getAttribute('src')) radioState('STATION OFFLINE', 'fail'); });
+  }
+  stopRadioAudio();
+  radioState('CONNECTING', 'wait');
+  if (st.hls) {
+    try {
+      const Hls = await loadHls();
+      if (Hls && Hls.isSupported()) {
+        radioHls = new Hls({ liveDurationInfinity: true });
+        radioHls.on(Hls.Events.ERROR, (_, d) => { if (d && d.fatal) radioState('STATION OFFLINE', 'fail'); });
+        radioHls.loadSource(st.url);
+        radioHls.attachMedia(radioAudio);
+        radioAudio.play().catch(() => radioState('PRESS PLAY', ''));
+        return;
+      }
+    } catch (e) { /* fall back to native playback */ }
+  }
+  radioAudio.src = st.url;
+  radioAudio.play().catch(() => { if (radioOpen === st) radioState('PRESS PLAY', ''); });
+}
+
+function openRadio(st) {
+  radioOpen = st;
+  const card = $('#radio-card');
+  if (!card) return;
+  card.hidden = false;
+  card.innerHTML =
+    '<div class="rc-head"><span class="rc-flag"></span><div class="rc-titles"><div class="rc-name"></div><div class="rc-place"></div></div>'
+    + '<button class="rc-close" type="button" aria-label="Close radio">✕</button></div>'
+    + '<div class="rc-body"><button class="rc-play" type="button" aria-label="Play"></button>'
+    + '<div class="rc-mid"><span class="rc-state wait">CONNECTING</span><span class="rc-tags"></span></div>'
+    + '<input class="rc-vol" type="range" min="0" max="1" step="0.05" aria-label="Volume"></div>'
+    + '<div class="rc-foot"><span class="rc-tech"></span><span class="rc-links"></span></div>';
+  card.querySelector('.rc-flag').innerHTML = flagImg(st.cc);
+  card.querySelector('.rc-name').textContent = st.name;
+  card.querySelector('.rc-place').textContent = regionName(st.cc) || 'Unknown country';
+  card.querySelector('.rc-tags').textContent = st.tags || '';
+  card.querySelector('.rc-tech').textContent = [st.codec, st.br ? st.br + ' kbps' : ''].filter(Boolean).join(' · ');
+  card.querySelector('.rc-links').innerHTML = (st.home ? '<a href="' + escapeHtml(st.home) + '" target="_blank" rel="noopener nofollow">Station site</a> · ' : '')
+    + '<a href="https://www.radio-browser.info" target="_blank" rel="noopener">Radio Browser</a>';
+  card.querySelector('.rc-close').onclick = closeRadio;
+  const vol = card.querySelector('.rc-vol');
+  vol.value = radioAudio ? radioAudio.volume : +(localStorage.getItem('gr-radio-vol') || 0.8);
+  vol.oninput = () => {
+    if (radioAudio) radioAudio.volume = +vol.value;
+    try { localStorage.setItem('gr-radio-vol', vol.value); } catch (e) { /* private mode */ }
+  };
+  card.querySelector('.rc-play').onclick = () => {
+    if (!radioAudio || radioAudio.paused || !radioAudio.getAttribute('src') && !radioHls) playRadio(st);
+    else radioAudio.pause();
+  };
+  playRadio(st);
+  markGlobeDirty();
+}
+function closeRadio() {
+  radioOpen = null;
+  stopRadioAudio();
+  const card = $('#radio-card');
+  if (card) { card.hidden = true; card.innerHTML = ''; }
+  markGlobeDirty();
+}
+function syncRadio() {
+  const show = radioOn && state.globe.on;
+  if (radioCanvas) radioCanvas.style.display = show ? 'block' : 'none';
+  if (!show) {
+    closeRadio();
+    radioHitN = 0;
+    if (radioCanvas) { const c = radioCanvas.getContext('2d'); if (c) c.clearRect(0, 0, radioCanvas.width, radioCanvas.height); }
+  }
+}
+
 function syncFlights() {
   const show = flightsOn && state.globe.on;
   if (!show) closeFlightCard();
@@ -3816,7 +4031,7 @@ function buildStormList() {
   if (!body) return;
   if (!storms.length) { body.innerHTML = '<div class="cd-empty">No active tropical cyclones right now.</div>'; return; }
   body.innerHTML = storms.map((st, i) =>
-    `<div class="sl-item" data-i="${i}"><span class="sl-dot" style="background:${st.cat.color};box-shadow:0 0 6px ${st.cat.color}"></span>`
+    `<div class="sl-item" data-i="${i}"><span class="sl-dot"></span>`
     + `<span class="sl-text"><span class="sl-name">${escapeHtml(st.name)}</span>`
     + `<span class="sl-meta">${st.cat.label} · ${Math.round(st.wind)} km/h${st.affected.length ? ' · ' + escapeHtml(st.affected.slice(0, 2).join(', ')) : ''}</span></span></div>`).join('');
   body.querySelectorAll('.sl-item').forEach((row) => { row.onclick = () => focusStorm(storms[+row.dataset.i]); });
@@ -3865,6 +4080,11 @@ function globeFrame() {
   if (camsOn) {
     if (gDrew) drawCams();
     if (!mapDragging && !camsLoading) refreshCams(false);
+  }
+  // Radio stations: static pins, redrawn with the globe; reload when the view moves far.
+  if (radioOn) {
+    if (gDrew) drawRadio();
+    if (!mapDragging && !radioLoading) refreshRadio(false);
   }
   // ...and so do the aircraft: dead reckoning runs off the clock, not the feed
   if (flightsOn) {
@@ -3923,6 +4143,7 @@ function setMapMode(mode) {
   syncSatOrbits();
   syncFlights();
   syncCams();
+  syncRadio();
   if (stormsOn && storms.length) renderStorms();
   if (state.globe.on) {
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);   // globe uses a fixed viewBox
@@ -4189,6 +4410,36 @@ function setupMapInteraction() {
     syncCams();
     markGlobeDirty();
   };
+
+  $('#toggle-radio').onclick = () => {
+    radioOn = !radioOn;
+    $('#toggle-radio').classList.toggle('off', !radioOn);
+    if (radioOn) {
+      radioBox = null;
+      if (!state.globe.on) { const g = $('#mode-globe'); if (g) g.click(); }   // pins live on the globe
+      refreshRadio(true);
+    } else { radios = []; radioHitN = 0; radioBox = null; $('#radio-count').textContent = ''; }
+    syncRadio();
+    markGlobeDirty();
+  };
+  stage.addEventListener('pointermove', (e) => {
+    if (!radioOn || !radioHitN) return;
+    const r = stage.getBoundingClientRect();
+    const cx = e.clientX - r.left, cy = e.clientY - r.top;
+    if (flightsOn && flightUnder(cx, cy)) return;
+    const st = radioUnder(cx, cy);
+    if (st) showTip(e, radioTip(st));
+  });
+  stage.addEventListener('click', (e) => {
+    if (!radioOn || suppressClick || !radioHitN) return;
+    const r = stage.getBoundingClientRect();
+    const cx = e.clientX - r.left, cy = e.clientY - r.top;
+    if (flightsOn && flightUnder(cx, cy)) return;
+    const st = radioUnder(cx, cy);
+    if (!st) return;
+    e.stopPropagation();
+    openRadio(st);
+  }, { capture: true });
 
   // A hidden tab defers autoplay, so an open stream comes back paused. Re-arm it
   // when the page is visible again rather than leaving a frozen frame on screen.
