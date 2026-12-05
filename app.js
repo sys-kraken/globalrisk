@@ -4844,7 +4844,7 @@ async function translateDom(selector) {
     e.classList.add('tr-ed');
   });
 }
-const TRANSLATE_SELECTORS = '#news-grid .nc-title, #cd-body .cd-mini-t';
+const TRANSLATE_SELECTORS = '#news-grid .nc-title, #cd-body .cd-mini-t, #ticker-track .tk-t';
 function applyTranslation() {
   if (translateOn) { translateDom(TRANSLATE_SELECTORS); return; }
   document.querySelectorAll('.tr-ed').forEach((e) => {
@@ -4858,6 +4858,8 @@ function reflectTranslateButtons() {
   const nw = $('#toggle-translate'); if (nw) nw.classList.toggle('active', translateOn);
   const cd = $('#cd-translate');
   if (cd) { cd.classList.toggle('active', translateOn); cd.setAttribute('aria-pressed', translateOn ? 'true' : 'false'); }
+  const tk = $('#ticker-translate');
+  if (tk) { tk.classList.toggle('active', translateOn); tk.setAttribute('aria-pressed', translateOn ? 'true' : 'false'); }
 }
 function setTranslate(on) {
   translateOn = on;
@@ -5052,6 +5054,7 @@ async function runNews(opts = {}) {
     for (const a of articles) grid.appendChild(newsCard(a, badge));
     buildTrends(articles);
     translateDom('#news-grid .nc-title');
+    buildTicker();                      // headlines join the ticker as soon as they arrive
     $('#stat-feeds').textContent = (state.feedsOk + 1) + '/' + state.feedsTotal;
   } catch (err) {
     if (token !== newsToken) return;
@@ -5113,12 +5116,13 @@ function buildTicker() {
   state.hazards.filter((h) => h.sev === 'extreme' || h.sev === 'high' || (h.mag && h.mag >= 5))
     .sort((a, b) => b.time - a.time).slice(0, 8)
     .forEach((h) => bits.push(`<span class="item">${svgIcon(h.icon)} <b>${escapeHtml(h.kind)}</b> ${escapeHtml(h.title)}</span>`));
-  state.lastNews.slice(0, 12).forEach((a) => bits.push(`<span class="item"><b>${escapeHtml(a.source || 'News')}</b> ${escapeHtml(a.title)}</span>`));
+  state.lastNews.slice(0, 12).forEach((a) => bits.push(`<span class="item"><b>${escapeHtml(a.source || 'News')}</b> <span class="tk-t">${escapeHtml(a.title)}</span></span>`));
   if (!bits.length) { track.innerHTML = '<span class="item">Awaiting live feeds…</span>'; return; }
   // The duplicate exists only to make the marquee loop seamlessly. With motion
   // reduced the track is stopped and scrolled by hand, where a second copy would
   // just read as every headline repeating.
   track.innerHTML = reduceMotion.matches ? bits.join('') : bits.join('') + bits.join('');
+  translateDom('#ticker-track .tk-t');
 }
 
 /* ==========================================================================
@@ -5745,6 +5749,8 @@ function init() {
   $('#refresh-btn').onclick = () => refreshAll(true);
   reflectTranslateButtons();
   $('#toggle-translate').onclick = () => setTranslate(!translateOn);
+  $('#ticker-translate').onclick = () => setTranslate(!translateOn);
+  reflectTranslateButtons();
   $('#cd-translate').onclick = () => setTranslate(!translateOn);
   $('#cd-close').onclick = () => closeCountryDrawer();
 

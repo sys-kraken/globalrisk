@@ -165,6 +165,18 @@ a.brand { text-decoration: none; color: inherit; }
   text-transform: uppercase; box-shadow: 8px 0 20px rgba(195,27,43,0.4); z-index: 2;
 }
 .ticker .track-wrap { flex: 1; overflow: hidden; position: relative; height: 100%; }
+/* Translate toggle at the right end of the ticker */
+.tk-translate {
+  flex: none; z-index: 2; display: inline-flex; align-items: center; gap: 6px; height: 100%;
+  padding: 0 14px; border: 0; border-left: 1px solid var(--line); background: #121212; cursor: pointer;
+  color: var(--ink-dim); font: 600 10px var(--mono); letter-spacing: 1px; text-transform: uppercase;
+  transition: color 0.15s, background 0.15s;
+}
+.tk-translate .i { width: 15px; height: 15px; }
+.tk-translate:hover { color: var(--ink); background: #1b1b1b; }
+.tk-translate.active { color: #fff; background: var(--red-deep); border-left-color: var(--red-deep); }
+.tk-translate:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+@media (max-width: 720px) { .tk-translate span { display: none; } .tk-translate { padding: 0 11px; } }
 .ticker .track {
   display: inline-flex; align-items: center; height: 100%;
   white-space: nowrap; will-change: transform;

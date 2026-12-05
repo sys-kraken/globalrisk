@@ -147,11 +147,19 @@
      headlines that are already reachable in the hazard feed and news wire, and it
      duplicates each item again to make the marquee loop seamlessly. Announcing a
      90-second scroll of repeated text would be noise, not information. -->
-  <div class="ticker" id="ticker" aria-hidden="true">
-    <div class="tag">Breaking</div>
-    <div class="track-wrap">
+  <div class="ticker" id="ticker">
+    <div class="tag" aria-hidden="true">Breaking</div>
+    <div class="track-wrap" aria-hidden="true">
       <div class="track" id="ticker-track"></div>
     </div>
+    <button class="tk-translate" id="ticker-translate" type="button" title="Translate headlines to English" aria-pressed="false">
+      <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
+        stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 5h10M8 3v2M5 5c0 5 4 9 8 11M11 5c-1 5-4.5 9-8 11" />
+        <path d="M13 21l4.5-10L22 21M14.8 17h5.4" />
+      </svg>
+      <span>Translate</span>
+    </button>
   </div>
 
   <!-- "What's new since I last looked" — driven by server event history -->
