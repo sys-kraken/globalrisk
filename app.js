@@ -148,7 +148,18 @@ const CHANNELS = [
   { name:'ABS-CBN',    handle:'@abscbnnews',       cc:'ph' },
   { name:'TV5 · News5',handle:'@News5Everywhere',  cc:'ph' },
   { name:'Al Jazeera', handle:'@aljazeeraenglish', cc:'qa' },
-  { name:'DW News',    handle:'@dwnews',           cc:'de' }
+  { name:'DW News',    handle:'@dwnews',           cc:'de' },
+  { name:'France 24',  handle:'@France24_en',      cc:'fr' },
+  { name:'NHK World',  handle:'@NHKWORLDJAPAN',    cc:'jp' },
+  { name:'NBC News',   handle:'@NBCNews',          cc:'us' },
+  { name:'CBS News',   handle:'@CBSNews',          cc:'us' },
+  { name:'CBC News',   handle:'@CBCNews',          cc:'ca' },
+  { name:'GB News',    handle:'@GBNewsOnline',     cc:'gb' },
+  { name:'ABC Australia', handle:'@abcnewsaustralia', cc:'au' },
+  { name:'WION',       handle:'@WION',             cc:'in' },
+  { name:'NDTV',       handle:'@NDTV',             cc:'in' },
+  { name:'Africanews', handle:'@africanews',       cc:'cg' },
+  { name:'Yahoo Finance', handle:'@yahoofinance',  cc:'us' }
 ];
 
 // Major countries that always get a name label on the map.
@@ -4086,6 +4097,8 @@ function globeFrame() {
     if (gDrew) drawRadio();
     if (!mapDragging && !radioLoading) refreshRadio(false);
   }
+  // Companies, data centers and internet layers (infra-layers.js)
+  if (typeof infraFrame === 'function') infraFrame(gDrew);
   // ...and so do the aircraft: dead reckoning runs off the clock, not the feed
   if (flightsOn) {
     advanceFlights();
@@ -4144,6 +4157,7 @@ function setMapMode(mode) {
   syncFlights();
   syncCams();
   syncRadio();
+  if (typeof infraSync === 'function') infraSync();
   if (stormsOn && storms.length) renderStorms();
   if (state.globe.on) {
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);   // globe uses a fixed viewBox
@@ -4422,7 +4436,7 @@ function setupMapInteraction() {
     syncRadio();
     markGlobeDirty();
   };
-  stage.addEventListener('pointermove', (e) => {
+  stage.addEventListener('mousemove', (e) => {   // mousemove: runs after the country outline's own hover tip, so this one wins
     if (!radioOn || !radioHitN) return;
     const r = stage.getBoundingClientRect();
     const cx = e.clientX - r.left, cy = e.clientY - r.top;
@@ -4449,7 +4463,7 @@ function setupMapInteraction() {
     if (v && v.paused) v.play().catch(() => {});
   });
 
-  stage.addEventListener('pointermove', (e) => {
+  stage.addEventListener('mousemove', (e) => {
     if (!camsOn || !camHitN) return;
     const r = stage.getBoundingClientRect();
     const cx = e.clientX - r.left, cy = e.clientY - r.top;

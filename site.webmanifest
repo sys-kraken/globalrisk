@@ -1,6 +1,6 @@
 {
-  "name": "GlobalRisk — Live Global Risk Monitor",
-  "short_name": "Global Risk",
+  "name": "GRSMS | Global Risk and Situation Monitoring System",
+  "short_name": "GRSMS",
   "description": "Live global risk monitor: earthquakes, storms, wildfires, disaster alerts, weather and world news on one map.",
   "start_url": "/",
   "scope": "/",

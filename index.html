@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>GlobalRisk | Live Global Risk Monitor & World News</title>
+  <title>GRSMS | Global Risk and Situation Monitoring System</title>
   <meta name="description" content="GlobalRisk is a real-time global risk monitoring platform for breaking world news, natural disasters, conflict, weather alerts, aviation activity, and live global events." />
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <meta name="author" content="GlobalRisk" />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="GlobalRisk" />
-  <meta property="og:title" content="GlobalRisk | Live Global Risk Monitor & World News" />
+  <meta property="og:site_name" content="GRSMS" />
+  <meta property="og:title" content="GRSMS | Global Risk and Situation Monitoring System" />
   <meta property="og:description" content="Track global risk events in real time, including conflicts, disasters, weather alerts, aviation activity, and live global news." />
   <meta property="og:url" content="https://globalrisk.site/" />
   <meta property="og:image" content="https://globalrisk.site/og-image.png" />
@@ -17,7 +17,7 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Global Risk: live global risk monitor and world news" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="GlobalRisk | Live Global Risk Monitor & World News" />
+  <meta name="twitter:title" content="GRSMS | Global Risk and Situation Monitoring System" />
   <meta name="twitter:description" content="GlobalRisk tracks global incidents, disasters, and breaking world news in near real time." />
   <meta name="twitter:image" content="https://globalrisk.site/og-image.png" />
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
@@ -79,7 +79,8 @@
     <div class="brand">
       <img class="logo-mark" src="/logo.svg" alt="" width="34" height="34" />
       <div>
-        <h1>Global Risk</h1>
+        <h1>GRSMS</h1>
+        <div class="sub">Global Risk and Situation Monitoring System</div>
       </div>
     </div>
     <nav class="top-nav" aria-label="Site">
@@ -422,6 +423,14 @@
 
           <!-- Right-hand stacks: panels flow down/up instead of stacking on top of
            each other, so any combination of them can be open at once. -->
+          <div class="rs-tabs" id="rs-tabs">
+            <button type="button" class="rs-tab" data-panel="storm-list" data-name="storms" hidden>
+              <svg class="rs-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
+            <button type="button" class="rs-tab" data-panel="conflict-list" data-name="conflicts" hidden>
+              <svg class="rs-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
+          </div>
           <div class="map-stack right">
             <div class="flight-card" id="flight-card" hidden></div>
             <div class="storm-list" id="storm-list">
@@ -489,45 +498,63 @@
           <div class="ms-slot" id="map-side-slot"></div>
         </div>
         <div class="map-toolbar" id="map-toolbar">
-          <span class="mode-seg">
-            <button id="mode-globe" class="active" type="button">Globe</button>
-            <button id="mode-flat" type="button">Flat</button>
-          </span>
-          <span class="layer-toggle q" data-layer="quakes"><span class="swatch"></span>Earthquakes</span>
-          <span class="layer-toggle e" data-layer="events"><span class="swatch"></span>Natural Events</span>
-          <span class="layer-toggle a" data-layer="alerts"><span class="swatch"></span>Disaster Alerts</span>
-          <span class="layer-toggle fr off" id="toggle-fires"
-            title="NASA FIRMS active-fire detections (VIIRS satellite)"><span class="swatch"></span>Active Fires<span
-              id="fire-count"></span></span>
-          <span class="layer-toggle l" id="toggle-labels"><span class="swatch"></span>Country Labels</span>
-          <span class="layer-toggle s" id="toggle-sat"><span class="swatch"></span>Satellite</span>
-          <span class="layer-toggle fp off" id="toggle-flights"
-            title="Live aircraft from ADS-B — zoom in for callsigns, type and altitude"><span
-              class="swatch"></span>Flights<span id="flight-count"></span></span>
-          <span class="layer-toggle cm off" id="toggle-cams"
-            title="Public traffic cameras — click one for the authority's live view"><span
-              class="swatch"></span>Cameras<span id="cam-count"></span></span>
-          <span class="layer-toggle rd off" id="toggle-radio"
-            title="Internet radio stations around the world — click a pin to listen"><span
-              class="swatch"></span>Radio<span id="radio-count"></span></span>
-          <span class="layer-toggle en off" id="toggle-enso" title="El Niño: NASA sea temperature compared with usual, with the Niño regions outlined"><span class="swatch"></span>El Niño</span>
-          <span class="layer-toggle wx off" id="toggle-wx" title="Weather: live satellite and rain imagery, plus wind, temperature, humidity and pressure forecasts"><span class="swatch"></span>Weather</span>
-          <span class="grow"></span>
-          <span class="map-hint" id="map-hint">Drag to spin · Ctrl+scroll to zoom · click a country</span>
-          <span class="layer-toggle" id="toggle-fs" style="cursor:pointer" title="Full screen map"><svg class="i"
-              viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
-              stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-            </svg> Full screen</span>
-          <span class="layer-toggle" id="reset-view" style="cursor:pointer"><svg class="i" viewBox="0 0 24 24"
-              fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"
-              aria-hidden="true">
-              <path d="M3 12a9 9 0 1 0 2.6-6.4M3 3v5h5" />
-            </svg> Reset</span>
-          <span class="zoom-btns">
-            <button id="zoom-out" title="Zoom out">−</button>
-            <button id="zoom-in" title="Zoom in">+</button>
-          </span>
+          <div class="tb-row tb-controls">
+            <span class="mode-seg">
+              <button id="mode-globe" class="active" type="button">Globe</button>
+              <button id="mode-flat" type="button">Flat</button>
+            </span>
+            <span class="map-hint" id="map-hint">Drag to spin · Ctrl+scroll to zoom · click a country</span>
+            <span class="grow"></span>
+            <button class="tb-btn" id="toggle-fs" type="button" data-tip="Full screen map"><svg class="i"
+                viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
+                stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+              </svg><span>Full screen</span></button>
+            <button class="tb-btn" id="reset-view" type="button" data-tip="Reset the view"><svg class="i" viewBox="0 0 24 24"
+                fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"
+                aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 2.6-6.4M3 3v5h5" />
+              </svg><span>Reset</span></button>
+            <span class="zoom-btns">
+              <button id="zoom-out" title="Zoom out">−</button>
+              <button id="zoom-in" title="Zoom in">+</button>
+            </span>
+          </div>
+          <div class="tb-row tb-layers">
+            <div class="lg">
+              <span class="lg-label">Hazards</span><div class="lg-items">
+              <span class="layer-toggle q" data-layer="quakes" data-tip="Earthquakes from the last 24 hours (USGS), sized by magnitude"><span class="swatch"></span>Earthquakes</span>
+              <span class="layer-toggle e" data-layer="events" data-tip="Volcanoes, storms, floods and other natural events (NASA EONET)"><span class="swatch"></span>Natural events</span>
+              <span class="layer-toggle a" data-layer="alerts" data-tip="Disaster alerts from GDACS, the UN and EU global alert system"><span class="swatch"></span>Disaster alerts</span>
+              <span class="layer-toggle fr off" id="toggle-fires" data-tip="NASA FIRMS active-fire detections (VIIRS satellite)"><span class="swatch"></span>Fires<span
+                  id="fire-count"></span></span>
+              <span class="layer-toggle war" id="toggle-conflicts" data-tip="Wars, armed clashes and military tension between countries, drawn between their capitals. A curated list, last reviewed mid-2026: click a line for the latest news"><span class="swatch"></span>Conflicts<span class="lt-n"></span></span></div>
+            </div>
+            <div class="lg">
+              <span class="lg-label">Map</span><div class="lg-items">
+              <span class="layer-toggle l" id="toggle-labels" data-tip="Country names on the map"><span class="swatch"></span>Labels</span>
+              <span class="layer-toggle s" id="toggle-sat" data-tip="Satellite imagery as the base map — zoom in to street level"><span class="swatch"></span>Satellite</span>
+              <span class="layer-toggle wx off" id="toggle-wx" data-tip="Weather: live satellite and rain imagery, plus wind, temperature, humidity and pressure forecasts"><span class="swatch"></span>Weather</span>
+              <span class="layer-toggle en off" id="toggle-enso" data-tip="El Niño: NASA sea temperature compared with usual, with the Niño regions outlined"><span class="swatch"></span>El Niño</span></div>
+            </div>
+            <div class="lg">
+              <span class="lg-label">Live</span><div class="lg-items">
+              <span class="layer-toggle fp off" id="toggle-flights" data-tip="Live aircraft from ADS-B — zoom in for callsigns, type and altitude"><span
+                  class="swatch"></span>Flights<span id="flight-count"></span></span>
+              <span class="layer-toggle cm off" id="toggle-cams" data-tip="Public traffic cameras — click one for the authority's live view"><span
+                  class="swatch"></span>Cameras<span id="cam-count"></span></span>
+              <span class="layer-toggle rd off" id="toggle-radio" data-tip="Internet radio stations around the world — click a pin to listen"><span
+                  class="swatch"></span>Radio<span id="radio-count"></span></span></div>
+            </div>
+            <div class="lg">
+              <span class="lg-label">Infrastructure</span><div class="lg-items">
+              <span class="layer-toggle co" id="toggle-companies" data-tip="Big tech and major company headquarters — click one for its website"><span class="swatch"></span>Companies<span class="lt-n"></span></span>
+              <span class="layer-toggle dc off" id="toggle-datacenters" data-tip="Data centers: 5,000+ colocation and carrier facilities from PeeringDB (small dots), plus AWS, Google Cloud, Azure, Oracle and Alibaba cloud regions (squares)"><span class="swatch"></span>Data centers<span class="lt-n"></span></span>
+              <span class="layer-toggle io" id="toggle-outages" data-tip="Internet disruptions active in the last 24 hours, detected automatically by IODA (Georgia Tech). Ring size shows confidence; dashed rings are low confidence, hollow centres have ended"><span class="swatch"></span>Outages<span class="lt-n"></span></span>
+              <span class="layer-toggle cb off" id="toggle-cables" data-tip="Undersea internet cables and their landing points (TeleGeography)"><span class="swatch"></span>Cables<span class="lt-n"></span></span>
+              <span class="layer-toggle ix off" id="toggle-ix" data-tip="Internet exchange points, sized by connected networks (PeeringDB)"><span class="swatch"></span>IXPs<span class="lt-n"></span></span></div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -724,9 +751,9 @@
     <footer class="site-footer">
       <div class="sf-top">
         <div class="sf-brand">
-          <a class="brand sf-logo" href="/" aria-label="GlobalRisk home">
+          <a class="brand sf-logo" href="/" aria-label="GRSMS home">
             <img class="logo-mark" src="/logo.svg" alt="" width="34" height="34" />
-            <div class="sf-name">Global Risk</div>
+            <div><div class="sf-name">GRSMS</div><div class="sf-sub">Global Risk and Situation Monitoring System</div></div>
           </a>
           <p class="sf-blurb">Earthquakes, storms, wildfires, disaster alerts, weather and world news on one live map, drawn from public scientific and government feeds and always linked back to the source.</p>
         </div>
@@ -884,6 +911,7 @@
   <script src="satellite.min.js"></script>
   <script src="sst-colors.js"></script>
   <script src="app.js"></script>
+  <script src="infra-layers.js"></script>
   <script>
     /* Mobile HUD command bar — highlight the section currently in view.
        Self-contained; no dependency on app.js internals. */

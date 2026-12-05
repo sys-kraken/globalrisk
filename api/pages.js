@@ -8,6 +8,7 @@
  *   /guides               → ?t=guides         /guides/:slug         → ?t=guide&slug=
  *   /el-nino              → ?t=enso           /api/enso             → ?t=ensodata
  *   /sitemap.xml          → ?t=sitemap        /api/radio            → ?t=radio (JSON)
+ *   /api/infra?k=...      → ?t=infra (JSON: internet outages, cables, exchanges)
  *
  * Responses are cached at Vercel's edge (s-maxage) so crawlers and visitors
  * rarely cause a re-render.
@@ -18,6 +19,7 @@ module.exports = async (req, res) => {
   const q = req.query || {};
   // The radio directory writes its own JSON response.
   if (q.t === 'radio') return require('../lib/radio')(req, res);
+  if (q.t === 'infra') return require('../lib/infra')(req, res);
   let out;
   try {
     switch (q.t) {
