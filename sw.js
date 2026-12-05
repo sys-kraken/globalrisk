@@ -1,4 +1,4 @@
-/* World Monitor service worker — receives Web Push and shows notifications,
+/* GRSMS service worker — receives Web Push and shows notifications,
    so alerts arrive even when the tab is closed. */
 'use strict';
 
@@ -10,7 +10,7 @@ self.addEventListener('push', (event) => {
   try { d = event.data ? event.data.json() : {}; }
   catch { d = { body: event.data ? event.data.text() : '' }; }
 
-  const title = d.title || 'World Monitor';
+  const title = d.title || 'GRSMS';
   const opts = {
     body: d.body || '',
     tag: d.tag || undefined,

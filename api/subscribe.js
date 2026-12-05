@@ -51,7 +51,7 @@ module.exports = async (req, res) => {
         const r = await push.sendPush(
           { endpoint: sub.endpoint, keys: sub.keys },
           {
-            title: 'World Monitor — alerts armed',
+            title: 'GRSMS — alerts armed',
             body: 'Test notification. You will be alerted like this even with the tab closed.',
             tag: 'wm-test', url: '/',
           }

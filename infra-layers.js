@@ -229,10 +229,17 @@
     return centroids;
   }
 
-  async function load(key) {
-    if (remote[key] || loading[key]) return;
+  // how often each live layer is re-fetched while the page stays open (the
+  // server caches for about as long, so this never adds upstream traffic)
+  const REFRESH = { out: 10 * 60 * 1000, ph: 15 * 60 * 1000, war: 3 * 3600 * 1000, cab: 24 * 3600 * 1000, ix: 24 * 3600 * 1000, dc: 24 * 3600 * 1000 };
+  const loadedAt = {};
+  const stale = (key) => !!remote[key] && Date.now() - (loadedAt[key] || 0) > REFRESH[key];
+
+  // force: fetch again even if loaded; the old data stays on screen until the new arrives
+  async function load(key, force) {
+    if ((remote[key] && !force) || loading[key]) return;
     loading[key] = true;
-    setCount(key, ' · …');
+    if (!remote[key]) setCount(key, ' · …');
     try {
       const k = { out: 'outages', cab: 'cables', ix: 'ix', dc: 'dc', war: 'conflicts', ph: 'pagasa' }[key];
       // local testing: ?pagasa=TCB%2310_kiyapo.pdf shows a past bulletin (the server allows it only off Vercel)
@@ -240,6 +247,7 @@
       const d = await fetch('/api/infra?k=' + k + (test ? '&file=' + encodeURIComponent(test) : '')).then((r) => r.json());
       if (d.error) throw new Error(d.error);
       remote[key] = d;
+      loadedAt[key] = Date.now();
       if (key === 'out') {
         const c = countryCentroids();
         d.pts = d.outages.filter((o) => c[o.cc]).map((o) => ({ ...o, lon: c[o.cc][0], lat: c[o.cc][1] }));
@@ -249,13 +257,16 @@
       updateCounts();
       markGlobeDirty();
     } catch (e) {
+      loading[key] = false;
+      if (remote[key]) return;            // keep the last good data; the next refresh tries again
       if (key === 'war') renderWarPanel(true);
       setCount(key, ' · unavailable');
-      setTimeout(() => { loading[key] = false; if (LAYERS[key].on) load(key); }, 15000);
+      setTimeout(() => { if (LAYERS[key].on) load(key); }, 15000);
       return;
     }
     loading[key] = false;
   }
+  for (const [key, ms] of Object.entries(REFRESH)) setInterval(() => { if (LAYERS[key].on) load(key, true); }, ms);
 
   function setCount(key, txt) {
     const el = document.querySelector('#' + LAYERS[key].id + ' .lt-n');
@@ -613,7 +624,7 @@
     const names = c.countries.slice(0, 6).map((cc) => flagImg(cc.toLowerCase()) + ' ' + esc(cname(cc))).join(', ') + (c.countries.length > 6 ? ' +' + (c.countries.length - 6) + ' more' : '');
     let facts = '';
     if (c.deaths != null) facts += fmtN(c.deaths) + (isAcled() ? ' reported fatalities ' : ' combat-related deaths ') + esc(d.period)
-      + (c.deathsPrev != null ? ' (' + fmtN(c.deathsPrev) + ' in ' + (d.year - 1) + ')' : '') + '<br>';
+      + (c.deathsPrev != null && d.year ? ' (' + fmtN(c.deathsPrev) + ' in ' + (d.year - 1) + ')' : '') + '<br>';
     if (c.events) facts += fmtN(c.events) + ' violent events' + (c.types && c.types.Battles ? ', ' + fmtN(c.types.Battles) + ' of them battles' : '') + '<br>';
     if (c.actors && c.actors.length) facts += 'Most active: ' + c.actors.map(esc).join(', ') + '<br>';
     if (c.start) facts += 'Since ' + esc(c.start) + '<br>';
@@ -721,21 +732,6 @@
   function syncPhPanel() {
     if (phPanel) phPanel.classList.toggle('show', LAYERS.ph.on && phPanel.classList.contains('has'));
   }
-  setInterval(() => {
-    if (!LAYERS.ph.on || loading.ph) return;
-    const keep = remote.ph;
-    remote.ph = null;
-    load('ph').then(() => { if (!remote.ph) { remote.ph = keep; renderPhPanel(); updateCounts(); } });
-  }, 15 * 60 * 1000);
-
-  // keep the list current while the page stays open (the server re-reads Wikipedia every 3 hours)
-  setInterval(() => {
-    if (!LAYERS.war.on || loading.war) return;
-    const keep = remote.war;
-    remote.war = null;
-    load('war').then(() => { if (!remote.war) { remote.war = keep; renderWarPanel(); updateCounts(); } });
-  }, 3 * 3600 * 1000);
-
   function sync() {
     if (warPanel) warPanel.classList.toggle('show', LAYERS.war.on);
     syncPhPanel();
@@ -762,7 +758,8 @@
         el.classList.toggle('off', !L.on);
         if (L.on) {
           if (!state.globe.on) { const g = $('#mode-globe'); if (g) g.click(); }
-          if (key in remote) load(key);
+          // turned back on after a while: fetch fresh data rather than show the old
+          if (key in remote) load(key, stale(key));
         }
         updateCounts();
         sync();
