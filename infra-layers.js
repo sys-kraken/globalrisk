@@ -139,42 +139,64 @@
     ['Shanghai, China', 31.23, 121.47, ['Alibaba Cloud cn-shanghai', 'Azure China East']],
   ];
 
-  // Armed conflicts and confrontations between countries, drawn as arcs between
-  // the two sides' capitals. Curated by hand: no free live source names the
-  // sides (UCDP needs a token, ACLED a licence), so each tooltip links to live news.
-  // level: war | clashes | tension. Last reviewed mid-2026.
-  const CONFLICT_REVIEWED = 'mid-2026';
-  const PLACES = {
-    RU: ['Russia', 37.617, 55.756], UA: ['Ukraine', 30.523, 50.45], IL: ['Israel', 34.9, 31.6],
-    PS: ['Gaza', 34.45, 31.45], LB: ['Lebanon', 35.502, 33.894], IR: ['Iran', 51.389, 35.689],
-    YE: ['Yemen', 44.191, 15.369], IN: ['India', 77.209, 28.614], PK: ['Pakistan', 73.048, 33.684],
-    AF: ['Afghanistan', 69.207, 34.555], CD: ['DR Congo', 15.266, -4.441], RW: ['Rwanda', 30.062, -1.944],
-    TH: ['Thailand', 100.502, 13.756], KH: ['Cambodia', 104.928, 11.556], US: ['United States', -77.037, 38.907],
-    VE: ['Venezuela', -66.904, 10.48], CN: ['China', 116.407, 39.904], TW: ['Taiwan', 121.565, 25.033],
-    ET: ['Ethiopia', 38.74, 9.03], ER: ['Eritrea', 38.925, 15.322],
-  };
-  const CONFLICTS = [
-    ['RU', 'UA', 'war', 'Full-scale war since February 2022.'],
-    ['CD', 'RW', 'war', 'Fighting in eastern DR Congo with the Rwanda-backed M23 rebels; 2025 peace deals have not stopped it.'],
-    ['IL', 'PS', 'clashes', 'War since October 2023; a ceasefire from October 2025 with repeated strikes.'],
-    ['IL', 'LB', 'clashes', 'Ceasefire with Hezbollah since November 2024; Israeli strikes continue.'],
-    ['IL', 'YE', 'clashes', 'Houthi missile and drone attacks on Israel and Israeli strikes on Yemen since 2023.'],
-    ['AF', 'PK', 'clashes', 'Deadly border fighting and Pakistani air strikes in October 2025; fragile truce.'],
-    ['TH', 'KH', 'clashes', 'Border fighting in July and December 2025.'],
-    ['US', 'VE', 'clashes', 'US military strikes and pressure since late 2025.'],
-    ['IL', 'IR', 'tension', 'Direct strikes in 2024 and a 12-day war in June 2025; ceasefire since.'],
-    ['US', 'IR', 'tension', 'US strikes on Iranian nuclear sites in June 2025.'],
-    ['IN', 'PK', 'tension', 'Missile and drone strikes in May 2025; ceasefire, Kashmir still disputed.'],
-    ['CN', 'TW', 'tension', 'Chinese military pressure and large drills around Taiwan.'],
-    ['ET', 'ER', 'tension', 'Troop build-ups and threats of war since 2025.'],
-  ];
+  // Ongoing armed conflicts come live from /api/infra?k=conflicts: Wikipedia's
+  // "List of ongoing armed conflicts", re-read on the server every 3 hours.
+  // Rings mark each conflict's main country, arcs join the countries named in
+  // its cross-border sub-conflicts (e.g. "Democratic Republic of the Congo–Rwanda conflict").
   const LEVEL = {
-    war: { label: 'Active war', color: '#ff3b52', width: 2.6, dash: [] },
-    clashes: { label: 'Armed clashes', color: '#ff8a3d', width: 2.1, dash: [] },
-    tension: { label: 'Military tension', color: '#ffd24a', width: 1.6, dash: [5, 4] },
+    major: { label: 'Major war', group: 'Major wars', note: '10,000+ combat deaths a year', color: '#ff3b52', width: 2.8, ring: 12, dash: [] },
+    minor: { label: 'Minor war', group: 'Minor wars', note: '1,000–9,999 combat deaths a year', color: '#ff7a3d', width: 2.3, ring: 9.5, dash: [] },
+    conflict: { label: 'Armed conflict', group: 'Conflicts', note: '100–999 combat deaths a year', color: '#ffad3d', width: 1.8, ring: 7.5, dash: [] },
+    skirmish: { label: 'Skirmishes', group: 'Skirmishes and clashes', note: 'under 100 combat deaths a year', color: '#ffd24a', width: 1.5, ring: 6, dash: [4, 4] },
+  };
+  // Capitals, so lines and rings sit where people expect (a country's centre is
+  // used otherwise; Russia's would be in Siberia).
+  const CAPITAL = {
+    RU: [37.62, 55.76], UA: [30.52, 50.45], BY: [27.56, 53.9], IL: [35.0, 31.75], PS: [34.45, 31.45], LB: [35.5, 33.89],
+    SY: [36.29, 33.51], IR: [51.39, 35.69], IQ: [44.37, 33.31], YE: [44.19, 15.37], SA: [46.72, 24.71], AE: [54.37, 24.45],
+    AF: [69.21, 34.56], PK: [73.05, 33.68], IN: [77.21, 28.61], CN: [116.41, 39.9], TJ: [68.79, 38.56], ET: [38.74, 9.03],
+    SO: [45.32, 2.05], ER: [38.93, 15.32], SD: [32.53, 15.5], SS: [31.58, 4.85], CD: [15.27, -4.44], RW: [30.06, -1.94],
+    AM: [44.51, 40.18], AZ: [49.87, 40.41], GE: [44.79, 41.72], TR: [32.85, 39.93], US: [-77.04, 38.91], VE: [-66.9, 10.48],
+    CO: [-74.07, 4.71], EC: [-78.47, -0.18], TH: [100.5, 13.76], KH: [104.93, 11.56], EG: [31.24, 30.04], LY: [13.19, 32.89],
+    TD: [15.04, 12.13], UG: [32.58, 0.35], BI: [29.36, -3.38], KE: [36.82, -1.29], CF: [18.56, 4.39], MM: [96.13, 19.75],
+    BD: [90.41, 23.81], MX: [-99.13, 19.43], NG: [7.49, 9.06], ML: [-8.0, 12.64], BF: [-1.52, 12.37], NE: [2.11, 13.51],
+    HT: [-72.34, 18.54], PH: [120.98, 14.6], MZ: [32.57, -25.97], CM: [11.5, 3.87], DZ: [3.06, 36.75], MA: [-6.85, 34.02],
   };
 
+  // PAGASA Tropical Cyclone Wind Signal colours (ours, light to severe)
+  const SIGNAL = { 1: '#4fc3f7', 2: '#ffd24a', 3: '#ff9f3d', 4: '#ff3b52', 5: '#c04bff' };
+  // Approximate centres of Philippine provinces and island groups named in PAGASA bulletins, [lon, lat]
+  const PH_PLACES = {
+    'abra': [120.75, 17.6], 'apayao': [121.17, 18.01], 'benguet': [120.65, 16.42], 'ifugao': [121.17, 16.83], 'kalinga': [121.35, 17.47],
+    'mountain province': [121.1, 17.04], 'ilocos norte': [120.75, 18.17], 'ilocos sur': [120.57, 17.22], 'la union': [120.35, 16.62],
+    'pangasinan': [120.33, 15.9], 'batanes': [121.97, 20.45], 'cagayan': [121.8, 18.25], 'isabela': [121.81, 16.98],
+    'nueva vizcaya': [121.17, 16.33], 'quirino': [121.54, 16.27], 'aurora': [121.63, 15.98], 'bataan': [120.48, 14.64],
+    'bulacan': [120.88, 14.79], 'nueva ecija': [121.0, 15.58], 'pampanga': [120.67, 15.08], 'tarlac': [120.58, 15.47],
+    'zambales': [120.07, 15.51], 'batangas': [121.1, 13.92], 'cavite': [120.87, 14.28], 'laguna': [121.33, 14.17],
+    'quezon': [122.11, 14.03], 'rizal': [121.3, 14.6], 'metro manila': [121.0, 14.6], 'marinduque': [121.97, 13.4],
+    'occidental mindoro': [120.77, 13.1], 'oriental mindoro': [121.41, 13.05], 'palawan': [118.74, 9.83], 'romblon': [122.27, 12.58],
+    'albay': [123.53, 13.18], 'camarines norte': [122.76, 14.14], 'camarines sur': [123.35, 13.53], 'catanduanes': [124.24, 13.71],
+    'masbate': [123.55, 12.2], 'sorsogon': [123.99, 12.97], 'aklan': [122.35, 11.6], 'antique': [122.05, 11.37], 'capiz': [122.63, 11.4],
+    'guimaras': [122.63, 10.59], 'iloilo': [122.55, 10.95], 'negros occidental': [123.03, 10.29], 'negros oriental': [123.01, 9.62],
+    'bohol': [124.14, 9.85], 'cebu': [123.75, 10.32], 'siquijor': [123.55, 9.2], 'biliran': [124.47, 11.58], 'eastern samar': [125.5, 11.5],
+    'leyte': [124.88, 10.86], 'northern samar': [124.77, 12.36], 'samar': [125.0, 11.83], 'southern leyte': [125.17, 10.33],
+    'zamboanga del norte': [123.15, 8.15], 'zamboanga del sur': [123.3, 7.84], 'zamboanga sibugay': [122.31, 7.52], 'bukidnon': [125.09, 8.05],
+    'camiguin': [124.72, 9.17], 'lanao del norte': [123.88, 7.87], 'misamis occidental': [123.71, 8.34], 'misamis oriental': [124.62, 8.5],
+    'davao de oro': [126.17, 7.53], 'davao del norte': [125.65, 7.56], 'davao del sur': [125.33, 6.77], 'davao occidental': [125.61, 6.1],
+    'davao oriental': [126.54, 7.32], 'cotabato': [124.85, 7.2], 'sarangani': [125.46, 5.93], 'south cotabato': [124.85, 6.27],
+    'sultan kudarat': [124.42, 6.51], 'agusan del norte': [125.53, 8.95], 'agusan del sur': [126.0, 8.15], 'dinagat islands': [125.6, 10.13],
+    'surigao del norte': [125.49, 9.79], 'surigao del sur': [126.11, 8.54], 'basilan': [121.99, 6.43], 'lanao del sur': [124.44, 7.82],
+    'maguindanao del norte': [124.25, 7.2], 'maguindanao del sur': [124.45, 6.95], 'maguindanao': [124.35, 7.05], 'sulu': [121.0, 6.05],
+    'tawi-tawi': [119.95, 5.13], 'babuyan islands': [121.9, 19.25], 'polillo islands': [121.95, 14.8], 'burias': [123.25, 12.95],
+    'ticao': [123.7, 12.55], 'calamian islands': [120.0, 12.0], 'cuyo islands': [121.0, 10.85], 'siargao islands': [126.05, 9.85],
+    'bucas grande islands': [125.95, 9.65], 'kalayaan islands': [115.0, 10.5], 'caramoan islands': [123.85, 13.8],
+  };
+  // the parser writes island groups as e.g. "Babuyan Islands Island"
+  const phKey = (n) => String(n || '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/ island$/, '');
+  const phPlace = (n) => PH_PLACES[phKey(n)] || PH_PLACES[phKey(n) + ' islands'] || null;
+
   const LAYERS = {
+    ph: { id: 'toggle-pagasa', color: '#4fc3f7', on: true },
     war: { id: 'toggle-conflicts', color: '#ff3b52', on: true },
     co: { id: 'toggle-companies', color: '#ffc940', on: true },
     dc: { id: 'toggle-datacenters', color: '#b28cff', on: false },
@@ -182,7 +204,7 @@
     cab: { id: 'toggle-cables', color: '#3fd0c9', on: false },
     ix: { id: 'toggle-ix', color: '#7ee787', on: false },
   };
-  const remote = { out: null, cab: null, ix: null, dc: null };      // fetched data
+  const remote = { out: null, cab: null, ix: null, dc: null, war: null, ph: null };      // fetched data
   const loading = {};
   let canvas = null, hits = [], segs = [];
 
@@ -212,17 +234,22 @@
     loading[key] = true;
     setCount(key, ' · …');
     try {
-      const k = { out: 'outages', cab: 'cables', ix: 'ix', dc: 'dc' }[key];
-      const d = await fetch('/api/infra?k=' + k).then((r) => r.json());
+      const k = { out: 'outages', cab: 'cables', ix: 'ix', dc: 'dc', war: 'conflicts', ph: 'pagasa' }[key];
+      // local testing: ?pagasa=TCB%2310_kiyapo.pdf shows a past bulletin (the server allows it only off Vercel)
+      const test = key === 'ph' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get('pagasa');
+      const d = await fetch('/api/infra?k=' + k + (test ? '&file=' + encodeURIComponent(test) : '')).then((r) => r.json());
       if (d.error) throw new Error(d.error);
       remote[key] = d;
       if (key === 'out') {
         const c = countryCentroids();
         d.pts = d.outages.filter((o) => c[o.cc]).map((o) => ({ ...o, lon: c[o.cc][0], lat: c[o.cc][1] }));
       }
+      if (key === 'war') renderWarPanel();
+      if (key === 'ph') renderPhPanel();
       updateCounts();
       markGlobeDirty();
     } catch (e) {
+      if (key === 'war') renderWarPanel(true);
       setCount(key, ' · unavailable');
       setTimeout(() => { loading[key] = false; if (LAYERS[key].on) load(key); }, 15000);
       return;
@@ -236,7 +263,8 @@
   }
   function updateCounts() {
     setCount('co', LAYERS.co.on ? ' · ' + COMPANIES.length : '');
-    setCount('war', LAYERS.war.on ? ' · ' + CONFLICTS.length : '');
+    if (remote.ph) setCount('ph', LAYERS.ph.on ? (remote.ph.bulletins.length ? ' · ' + remote.ph.bulletins.length + ' active' : ' · none') : '');
+    if (remote.war) setCount('war', LAYERS.war.on ? ' · ' + remote.war.conflicts.length : '');
     if (remote.dc) setCount('dc', LAYERS.dc.on ? ' · ' + remote.dc.facilities.length.toLocaleString('en-US') : '');
     if (remote.out) setCount('out', LAYERS.out.on ? ' · ' + remote.out.outages.length : '');
     if (remote.cab) setCount('cab', LAYERS.cab.on ? ' · ' + remote.cab.cables.length : '');
@@ -330,7 +358,8 @@
         hits.push({ kind: 'out', d: o, x: p[0] / dpr, y: p[1] / dpr, r: r / dpr + 2 });
       }
     }
-    if (LAYERS.war.on) drawConflicts(ctx, m, dpr);
+    if (LAYERS.war.on && remote.war) drawConflicts(ctx, m, dpr);
+    if (LAYERS.ph.on && remote.ph && remote.ph.bulletins.length) drawPagasa(ctx, P, dpr);
     if (LAYERS.co.on) {
       const pts = COMPANIES.map((c) => ({ name: c[0], sector: c[1], city: c[2], lat: c[3], lon: c[4], url: c[5] }));
       diamonds(ctx, P, dpr, pts, 7.5, LAYERS.co.color, 'co', zoomed);
@@ -339,6 +368,11 @@
 
   // Conflict arcs: a great circle between the capitals, lifted off the globe in
   // the middle so it reads as a link rather than a border.
+  function placeOf(cc) {
+    if (CAPITAL[cc]) return CAPITAL[cc];
+    const c = countryCentroids()[cc];
+    return c || null;
+  }
   function drawConflicts(ctx, m, dpr) {
     const s = m.s * dpr, offX = (canvas.width - W * s) / 2, offY = (canvas.height - H * s) / 2;
     const gl = state.globe, R = globeR();
@@ -352,12 +386,22 @@
       if (sinp0 * sinp + cosp0 * cosp * cosl < 0 && Math.hypot(dx, dy) < R) return null;
       return [offX + (GX + dx) * s, offY + (GY + dy) * s];
     };
-    for (const c of CONFLICTS) {
-      const A = PLACES[c[0]], B = PLACES[c[1]], L = LEVEL[c[2]];
-      const a = vec(A[1], A[2]), b = vec(B[1], B[2]);
+    const list = remote.war.conflicts;
+    // arcs: one per country pair, at the strongest level it appears in
+    const order = ['skirmish', 'conflict', 'minor', 'major'];
+    const pairs = new Map();
+    for (const c of list) for (const p of c.pairs) {
+      const k = [p.a, p.b].sort().join('-'), had = pairs.get(k);
+      const lv = (q) => order.indexOf(q.p.level || q.c.level);
+      if (!had || lv({ p, c }) > lv(had)) pairs.set(k, { p, c });
+    }
+    for (const { p, c } of [...pairs.values()].sort((x, y) => order.indexOf(x.p.level || x.c.level) - order.indexOf(y.p.level || y.c.level))) {
+      const A = placeOf(p.a), B = placeOf(p.b), L = LEVEL[p.level || c.level] || LEVEL[c.level];
+      if (!A || !B) continue;
+      const a = vec(A[0], A[1]), b = vec(B[0], B[1]);
       const om = Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
       const lift = Math.min(0.22, 0.05 + om * 0.18), n = Math.max(12, Math.round(om * 60));
-      const ref = c._ref || (c._ref = { kind: 'war', d: { a: A, b: B, level: c[2], text: c[3] } });
+      const ref = p._ref || (p._ref = { kind: 'war', d: { pair: p, conflict: c } });
       ctx.beginPath();
       let prev = null;
       for (let i = 0; i <= n; i++) {
@@ -365,23 +409,87 @@
         const f1 = om ? Math.sin((1 - t) * om) / Math.sin(om) : 1 - t, f2 = om ? Math.sin(t * om) / Math.sin(om) : t;
         const v = [a[0] * f1 + b[0] * f2, a[1] * f1 + b[1] * f2, a[2] * f1 + b[2] * f2];
         const len = Math.hypot(v[0], v[1], v[2]) || 1;
-        const p = proj([v[0] / len, v[1] / len, v[2] / len], 1 + lift * Math.sin(Math.PI * t));
-        if (p && prev) { ctx.lineTo(p[0], p[1]); segs.push(prev[0] / dpr, prev[1] / dpr, p[0] / dpr, p[1] / dpr, ref); }
-        else if (p) ctx.moveTo(p[0], p[1]);
-        prev = p;
+        const pt = proj([v[0] / len, v[1] / len, v[2] / len], 1 + lift * Math.sin(Math.PI * t));
+        if (pt && prev) { ctx.lineTo(pt[0], pt[1]); segs.push(prev[0] / dpr, prev[1] / dpr, pt[0] / dpr, pt[1] / dpr, ref); }
+        else if (pt) ctx.moveTo(pt[0], pt[1]);
+        prev = pt;
       }
       ctx.setLineDash(L.dash.map((v) => v * dpr));
       ctx.lineCap = 'round';
       ctx.lineWidth = (L.width + 2.5) * dpr; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.stroke();
       ctx.lineWidth = L.width * dpr; ctx.strokeStyle = L.color; ctx.stroke();
       ctx.setLineDash([]);
-      for (const end of [a, b]) {
-        const p = proj(end, 1);
-        if (!p) continue;
-        ctx.beginPath(); ctx.arc(p[0], p[1], 3.4 * dpr, 0, 6.283);
-        ctx.fillStyle = L.color; ctx.fill(); ctx.lineWidth = 1.2 * dpr; ctx.strokeStyle = 'rgba(6,8,12,0.9)'; ctx.stroke();
+    }
+    // rings on each conflict's main country, strongest on top
+    for (const c of [...list].sort((x, y) => order.indexOf(x.level) - order.indexOf(y.level))) {
+      const cc = c.countries[0], at = cc && placeOf(cc), L = LEVEL[c.level];
+      if (!at) continue;
+      const pt = proj(vec(at[0], at[1]), 1);
+      if (!pt) continue;
+      const r = L.ring * dpr;
+      ctx.beginPath(); ctx.arc(pt[0], pt[1], r, 0, 6.283);
+      ctx.fillStyle = L.color + '33'; ctx.fill();
+      ctx.setLineDash(L.dash.map((v) => v * dpr));
+      ctx.lineWidth = 2 * dpr; ctx.strokeStyle = L.color; ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(pt[0], pt[1], 2.6 * dpr, 0, 6.283); ctx.fillStyle = L.color; ctx.fill();
+      hits.push({ kind: 'warc', d: c, x: pt[0] / dpr, y: pt[1] / dpr, r: r / dpr + 2 });
+    }
+  }
+
+  // PAGASA: a dot on each province under a signal (the highest one wins), and the storm's position
+  function phAreas() {
+    const best = new Map();
+    for (const b of remote.ph.bulletins) for (const sg of b.signals) for (const a of sg.areas) {
+      const names = [a.name, ...a.islands];
+      for (const n of names) {
+        const at = phPlace(n);
+        if (!at) continue;
+        const k = phKey(n), had = best.get(k);
+        if (!had || sg.level > had.level) best.set(k, { name: n === a.name ? a.name : n, level: sg.level, area: a, storm: b, at });
       }
     }
+    return [...best.values()].sort((x, y) => x.level - y.level);
+  }
+  function drawPagasa(ctx, P, dpr) {
+    for (const a of phAreas()) {
+      const p = P(a.at[0], a.at[1]);
+      if (!p) continue;
+      const r = (4.5 + a.level * 1.3) * dpr, col = SIGNAL[a.level];
+      ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 6.283);
+      ctx.fillStyle = col + (a.area.part ? '55' : 'aa'); ctx.fill();
+      ctx.lineWidth = 1.6 * dpr; ctx.strokeStyle = col; ctx.stroke();
+      ctx.font = '700 ' + (9 * dpr) + 'px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = a.level >= 4 ? '#fff' : '#0a0a0a'; ctx.fillText(String(a.level), p[0], p[1] + 0.5 * dpr);
+      hits.push({ kind: 'pha', d: a, x: p[0] / dpr, y: p[1] / dpr, r: r / dpr + 3 });
+    }
+    ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+    for (const b of remote.ph.bulletins) {
+      if (!b.center) continue;
+      const p = P(b.center.lon, b.center.lat);
+      if (!p) continue;
+      ctx.beginPath(); ctx.arc(p[0], p[1], 7 * dpr, 0, 6.283); ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fill();
+      ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(p[0], p[1], 2.4 * dpr, 0, 6.283); ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.font = '700 ' + (10 * dpr) + 'px Inter, system-ui, sans-serif';
+      const label = b.name + (b.intl ? ' (' + b.intl + ')' : '');
+      ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(label, p[0] + 11 * dpr, p[1] + 3.5 * dpr);
+      ctx.fillStyle = '#fff'; ctx.fillText(label, p[0] + 11 * dpr, p[1] + 3.5 * dpr);
+      hits.push({ kind: 'phs', d: b, x: p[0] / dpr, y: p[1] / dpr, r: 10 });
+    }
+  }
+  const phTime = (t) => t ? new Date(t).toLocaleString('en-PH', { timeZone: 'Asia/Manila', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' PHT' : '';
+  function phStormTip(b) {
+    return '<div class="tt-title">' + esc(b.category) + ' ' + esc(b.name) + (b.intl ? ' (' + esc(b.intl) + ')' : '') + '</div>'
+      + '<div class="tt-meta">' + (b.movement ? 'Moving ' + esc(b.movement.charAt(0).toLowerCase() + b.movement.slice(1)) + '<br>' : '')
+      + 'PAGASA bulletin no. ' + esc(b.number) + ', issued ' + esc(phTime(b.issued)) + (b.expires ? '<br>Next bulletin ' + esc(phTime(b.expires)) : '') + '</div>'
+      + chip('Click for the PAGASA bulletin', '#4fc3f7');
+  }
+  function phAreaTip(a) {
+    const x = a.area, b = a.storm;
+    return '<div class="tt-title">' + esc(a.name) + '</div>' + chip('Wind Signal No. ' + a.level, SIGNAL[a.level])
+      + '<div class="tt-meta" style="margin-top:4px">' + (x.part ? (x.portion ? esc(x.portion.charAt(0).toUpperCase() + x.portion.slice(1)) : 'Part of the province') + (x.towns.length ? ': ' + x.towns.map(esc).join(', ') : '') : 'Whole province')
+      + '<br>' + esc(b.category) + ' ' + esc(b.name) + ' · PAGASA bulletin no. ' + esc(b.number) + ', ' + esc(phTime(b.issued)) + '</div>';
   }
 
   function dots(ctx, P, dpr, pts, rad, color, kind) {
@@ -451,10 +559,16 @@
       case 'out': return outageTip(d);
       case 'fac': return '<div class="tt-title">' + esc(d.name) + '</div><div class="tt-meta">Data center' + (d.org && d.name.indexOf(d.org.split(/[ ,]/)[0]) < 0 ? ' · ' + esc(d.org) : '') + '<br>' + esc([d.city, regionName(d.cc)].filter(Boolean).join(', ')) + (d.nets ? '<br>' + d.nets + ' networks present' : '') + ' · PeeringDB</div>' + chip('Click for details', LAYERS.dc.color);
       case 'war': {
-        const L = LEVEL[d.level];
-        return '<div class="tt-title">' + esc(d.a[0]) + ' – ' + esc(d.b[0]) + '</div>' + chip(L.label, L.color)
-          + '<div class="tt-meta" style="margin-top:4px">' + esc(d.text) + '<br>Curated list, last reviewed ' + CONFLICT_REVIEWED + ' · click for the latest news</div>';
+        const c = d.conflict, p = d.pair, L = LEVEL[p.level || c.level] || LEVEL[c.level];
+        return '<div class="tt-title">' + flagImg(p.a.toLowerCase()) + ' ' + esc(cname(p.a)) + ' – ' + flagImg(p.b.toLowerCase()) + ' ' + esc(cname(p.b)) + '</div>'
+          + chip(L.label, L.color)
+          + '<div class="tt-meta" style="margin-top:4px">' + esc(p.title)
+          + (p.events ? '<br>' + fmtN(p.events) + ' events, ' + fmtN(p.deaths) + ' fatalities ' + esc(remote.war.period) : '')
+          + '<br>Part of: ' + esc(c.name) + '<br>' + warSource() + ' · click for more</div>';
       }
+      case 'warc': return warTip(d);
+      case 'pha': return phAreaTip(d);
+      case 'phs': return phStormTip(d);
       case 'cab': return '<div class="tt-title">' + esc(d.name) + '</div><div class="tt-meta">Submarine cable · © TeleGeography, CC BY-NC-SA</div>' + chip('Click for details', LAYERS.cab.color);
       case 'land': return '<div class="tt-title">' + esc(d.name) + '</div><div class="tt-meta">Cable landing point</div>';
       case 'ix': return '<div class="tt-title">' + esc(d.name) + '</div><div class="tt-meta">Internet exchange · ' + esc([d.city, regionName(d.cc)].filter(Boolean).join(', ')) + '<br>' + d.nets + ' connected networks · PeeringDB</div>' + chip('Click for details', LAYERS.ix.color);
@@ -485,13 +599,38 @@
       + '<div class="tt-meta">' + rows.join('<br>') + '</div>'
       + chip(cl, cc) + '<div class="tt-meta" style="margin-top:4px">' + esc(d.why || '') + '<br>Automatic detection by IODA (Georgia Tech) · click for its graphs</div>';
   }
+  const fmtN = (n) => Number(n).toLocaleString('en-US');
+  const NICE = { CD: 'DR Congo', CG: 'Congo', PS: 'Palestine', MM: 'Myanmar', CI: 'Ivory Coast', EH: 'Western Sahara', XK: 'Kosovo' };
+  const cname = (cc) => NICE[cc] || regionName(cc);
+  const isAcled = () => remote.war && remote.war.source && remote.war.source.name === 'ACLED';
+  function warSource() {
+    const d = remote.war, u = d && (isAcled() ? d.fetched : d.updated);
+    const when = u ? new Date(u).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    return (isAcled() ? 'ACLED' : 'Wikipedia') + (when ? ', updated ' + when : '');
+  }
+  function warTip(c) {
+    const L = LEVEL[c.level], d = remote.war;
+    const names = c.countries.slice(0, 6).map((cc) => flagImg(cc.toLowerCase()) + ' ' + esc(cname(cc))).join(', ') + (c.countries.length > 6 ? ' +' + (c.countries.length - 6) + ' more' : '');
+    let facts = '';
+    if (c.deaths != null) facts += fmtN(c.deaths) + (isAcled() ? ' reported fatalities ' : ' combat-related deaths ') + esc(d.period)
+      + (c.deathsPrev != null ? ' (' + fmtN(c.deathsPrev) + ' in ' + (d.year - 1) + ')' : '') + '<br>';
+    if (c.events) facts += fmtN(c.events) + ' violent events' + (c.types && c.types.Battles ? ', ' + fmtN(c.types.Battles) + ' of them battles' : '') + '<br>';
+    if (c.actors && c.actors.length) facts += 'Most active: ' + c.actors.map(esc).join(', ') + '<br>';
+    if (c.start) facts += 'Since ' + esc(c.start) + '<br>';
+    return '<div class="tt-title">' + esc(c.name) + '</div>' + chip(L.label, L.color)
+      + '<div class="tt-meta" style="margin-top:4px">' + facts + names
+      + '<br>' + warSource() + ' · click for more</div>';
+  }
   function link(h) {
     const d = h.d;
     switch (h.kind) {
       case 'co': return d.url;
       case 'out': return 'https://ioda.inetintel.cc.gatech.edu/country/' + encodeURIComponent(d.cc);
       case 'fac': return 'https://www.peeringdb.com/fac/' + d.id;
-      case 'war': return 'https://news.google.com/search?q=' + encodeURIComponent(d.a[0] + ' ' + d.b[0] + ' conflict') + '&hl=en';
+      case 'war': return d.pair.url;
+      case 'warc': return d.url;
+      case 'pha': return d.storm.pdf;
+      case 'phs': return d.pdf;
       case 'cab': return 'https://www.submarinecablemap.com/submarine-cable/' + encodeURIComponent(d.id);
       case 'ix': return 'https://www.peeringdb.com/ix/' + d.id;
     }
@@ -507,31 +646,99 @@
     warPanel = document.createElement('div');
     warPanel.className = 'storm-list conflict-list';
     warPanel.id = 'conflict-list';
-    warPanel.innerHTML = '<div class="sl-head"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/><path d="M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/></svg> Active conflicts<span class="cl-n"> · ' + CONFLICTS.length + '</span></div>'
-      + '<div class="sl-body">' + CONFLICTS.map((c, i) => {
-        const A = PLACES[c[0]], B = PLACES[c[1]], L = LEVEL[c[2]];
-        return '<div class="sl-item" data-i="' + i + '" title="' + esc(c[3]) + '"><span class="sl-dot" style="background:' + L.color + '"></span>'
-          + '<span class="sl-text"><span class="sl-name">' + esc(A[0]) + ' – ' + esc(B[0]) + '</span>'
-          + '<span class="sl-meta">' + L.label + '</span></span></div>';
-      }).join('') + '</div>'
-      + '<div class="cl-foot">Curated · reviewed ' + CONFLICT_REVIEWED + '</div>';
+    warPanel.innerHTML = '<div class="sl-head"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/><path d="M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/></svg> Active conflicts<span class="cl-n"></span></div>'
+      + '<div class="sl-body"><div class="cd-empty">Loading the latest list…</div></div>'
+      + '<div class="cl-foot"></div>';
     storms.after(warPanel);
-    warPanel.querySelectorAll('.sl-item').forEach((row) => {
+  }
+  function renderWarPanel(failed) {
+    if (!warPanel) return;
+    const body = warPanel.querySelector('.sl-body'), foot = warPanel.querySelector('.cl-foot');
+    if (!remote.war) {
+      body.innerHTML = '<div class="cd-empty">' + (failed ? 'The conflict list is unavailable right now. Retrying…' : 'Loading the latest list…') + '</div>';
+      return;
+    }
+    const list = remote.war.conflicts, yr = remote.war.year;
+    warPanel.querySelector('.cl-n').textContent = ' · ' + list.length;
+    let html = '';
+    for (const lv of ['major', 'minor', 'conflict', 'skirmish']) {
+      const L = LEVEL[lv], rows = list.filter((c) => c.level === lv);
+      if (!rows.length) continue;
+      const note = isAcled() ? { major: '800+ fatalities in 30 days', minor: '80–799 fatalities in 30 days', conflict: '8–79 fatalities in 30 days', skirmish: 'under 8 fatalities in 30 days' }[lv] : L.note;
+      html += '<div class="cl-group" title="' + esc(note) + '">' + esc(L.group) + ' · ' + rows.length + '</div>';
+      for (const c of rows) {
+        const i = list.indexOf(c);
+        const where = c.countries.slice(0, 2).map((cc) => cname(cc)).join(', ') + (c.countries.length > 2 ? ' +' + (c.countries.length - 2) : '');
+        html += '<div class="sl-item" data-i="' + i + '"><span class="sl-dot" style="background:' + L.color + '"></span>'
+          + '<span class="sl-text"><span class="sl-name">' + esc(c.name) + '</span>'
+          + '<span class="sl-meta">' + (c.deaths != null ? fmtN(c.deaths) + ' deaths ' + (isAcled() ? '30d' : yr) + ' · ' : '') + esc(where) + '</span></span></div>';
+      }
+    }
+    body.innerHTML = html;
+    foot.innerHTML = '<a href="' + esc(remote.war.source.url) + '" target="_blank" rel="noopener">' + esc(warSource()) + '</a>'
+      + (isAcled() ? ' · last 30 days' : ' · CC BY-SA');
+    body.querySelectorAll('.sl-item').forEach((row) => {
       row.onclick = () => {
-        const c = CONFLICTS[+row.dataset.i], A = PLACES[c[0]], B = PLACES[c[1]];
+        const c = list[+row.dataset.i], at = c.countries[0] && placeOf(c.countries[0]);
+        if (!at) return;
         if (!state.globe.on) { const g = $('#mode-globe'); if (g) g.click(); }
-        // midpoint of the great circle between the two capitals
-        const v = (lon, lat) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)];
-        const a = v(A[1], A[2]), b = v(B[1], B[2]), m = [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-        const lat = Math.atan2(m[2], Math.hypot(m[0], m[1])) / RAD, lon = Math.atan2(m[1], m[0]) / RAD;
-        const far = Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));   // radians apart
-        rotateTo(lon, lat, far > 1 ? 1 : far > 0.4 ? 1.6 : 2.4, far > 1 ? 3 : 5);
+        rotateTo(at[0], at[1], 1.6, 5);
       };
     });
   }
+  /* ---- PAGASA wind signals panel ---- */
+  let phPanel = null;
+  function buildPhPanel() {
+    const storms = document.getElementById('storm-list');
+    if (!storms) return;
+    phPanel = document.createElement('div');
+    phPanel.className = 'storm-list ph-list';
+    phPanel.id = 'pagasa-list';
+    phPanel.innerHTML = '<div class="sl-head"><span class="ph-flag" aria-hidden="true"></span> PAGASA wind signals<span class="cl-n"></span></div><div class="sl-body"></div>'
+      + '<div class="cl-foot"><a href="https://www.pagasa.dost.gov.ph/tropical-cyclone/severe-weather-bulletin" target="_blank" rel="noopener">PAGASA</a> bulletins, read by <a href="https://pagasa.chlod.net" target="_blank" rel="noopener">PAGASA Parser</a></div>';
+    storms.after(phPanel);
+  }
+  function renderPhPanel() {
+    if (!phPanel) return;
+    const list = (remote.ph && remote.ph.bulletins) || [];
+    phPanel.classList.toggle('has', list.length > 0);
+    const body = phPanel.querySelector('.sl-body');
+    let html = '';
+    for (const b of list) {
+      html += '<div class="ph-storm"><div class="sl-name">' + esc(b.category) + ' ' + esc(b.name) + (b.intl ? ' <span class="ph-intl">(' + esc(b.intl) + ')</span>' : '') + '</div>'
+        + '<div class="sl-meta">Bulletin no. ' + esc(b.number) + ' · ' + esc(phTime(b.issued)) + '</div></div>';
+      if (!b.signals.length) html += '<div class="cd-empty">No wind signals raised.</div>';
+      for (const sg of b.signals) {
+        html += '<div class="ph-sig"><span class="ph-badge" style="background:' + SIGNAL[sg.level] + '">' + sg.level + '</span><span class="ph-areas">'
+          + sg.areas.map((a) => '<span title="' + esc(a.part ? (a.portion || 'part') + (a.towns.length ? ': ' + a.towns.join(', ') : '') : 'whole province') + '">' + esc(a.name) + (a.part ? '<sup>p</sup>' : '') + '</span>').join(', ')
+          + '</span></div>';
+      }
+      html += '<a class="ph-pdf" href="' + esc(b.pdf) + '" target="_blank" rel="noopener">Read the bulletin (PDF)</a>';
+    }
+    body.innerHTML = html;
+    syncPhPanel();
+  }
+  function syncPhPanel() {
+    if (phPanel) phPanel.classList.toggle('show', LAYERS.ph.on && phPanel.classList.contains('has'));
+  }
+  setInterval(() => {
+    if (!LAYERS.ph.on || loading.ph) return;
+    const keep = remote.ph;
+    remote.ph = null;
+    load('ph').then(() => { if (!remote.ph) { remote.ph = keep; renderPhPanel(); updateCounts(); } });
+  }, 15 * 60 * 1000);
+
+  // keep the list current while the page stays open (the server re-reads Wikipedia every 3 hours)
+  setInterval(() => {
+    if (!LAYERS.war.on || loading.war) return;
+    const keep = remote.war;
+    remote.war = null;
+    load('war').then(() => { if (!remote.war) { remote.war = keep; renderWarPanel(); updateCounts(); } });
+  }, 3 * 3600 * 1000);
 
   function sync() {
     if (warPanel) warPanel.classList.toggle('show', LAYERS.war.on);
+    syncPhPanel();
     const show = anyOn() && state.globe.on;
     if (canvas) canvas.style.display = show ? 'block' : 'none';
     if (!show && canvas) { const c = canvas.getContext('2d'); c.clearRect(0, 0, canvas.width, canvas.height); hits = []; segs = []; }
@@ -542,6 +749,7 @@
 
   function init() {
     buildWarPanel();
+    buildPhPanel();
     canvas = document.createElement('canvas');
     canvas.className = 'cam-canvas infra-canvas';
     const fc = stage.querySelector('.flight-canvas');
@@ -607,7 +815,7 @@
         t.hidden = !shown;
         t.classList.toggle('collapsed', col);
         if (p) p.classList.toggle('rs-hide', col);
-        const what = t.dataset.name === 'storms' ? 'active storms' : 'active conflicts';
+        const what = t.dataset.label || t.dataset.name;
         t.title = (col ? 'Show ' : 'Hide ') + what;
         t.setAttribute('aria-label', t.title);
         t.setAttribute('aria-expanded', String(!col));

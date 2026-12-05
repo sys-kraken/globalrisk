@@ -692,12 +692,42 @@ a.brand { text-decoration: none; color: inherit; }
 /* active conflicts: same card as the storm list, stacked under it */
 
 .conflict-list .sl-head .i { color: #ff3b52; }
+/* the storm card keeps its height; the longer conflict list scrolls in the space left */
+.map-stack.right .storm-list:not(.conflict-list) { flex-shrink: 0; max-height: 40%; }
+.map-stack.right .conflict-list { flex: 0 1 auto; }
 .conflict-list .cl-n { color: var(--ink-faint); }
+.conflict-list .cl-group {
+  padding: 8px 8px 3px; font-family: var(--mono); font-size: 8.5px; letter-spacing: 1.1px;
+  text-transform: uppercase; color: var(--ink-faint);
+}
+.conflict-list .cl-group:first-child { padding-top: 3px; }
+.conflict-list .cl-foot a { color: var(--ink-dim); text-decoration: none; }
+.conflict-list .cl-foot a:hover { color: var(--ink); text-decoration: underline; }
 .conflict-list .cl-foot {
   padding: 6px 11px 8px; border-top: 1px solid var(--line-soft);
   font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.4px; color: var(--ink-faint);
 }
 @media (max-width: 620px) { .conflict-list { display: none !important; } }
+/* PAGASA wind signals card */
+.ph-list .sl-body { padding: 6px 10px 8px; }
+.ph-flag { width: 14px; height: 9px; border-radius: 1px; flex: none;
+  background: linear-gradient(#0038a8 0 50%, #ce1126 50%); position: relative; }
+.ph-flag::before { content: ''; position: absolute; left: 0; top: 0; border-left: 7px solid #fff; border-top: 4.5px solid transparent; border-bottom: 4.5px solid transparent; }
+.ph-storm { padding: 2px 0 6px; }
+.ph-storm .sl-name { white-space: normal; }
+.ph-intl { color: var(--ink-faint); font-weight: 500; }
+.ph-sig { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; border-top: 1px solid var(--line-soft); }
+.ph-badge { flex: none; width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center;
+  font: 700 11px var(--sans); color: #0a0a0a; }
+.ph-areas { font-size: 11.5px; line-height: 1.45; color: var(--ink-dim); }
+.ph-areas sup { color: var(--ink-faint); font-size: 8px; margin-left: 1px; }
+.ph-pdf { display: inline-block; margin-top: 6px; font-family: var(--mono); font-size: 9.5px; color: #4fc3f7; text-decoration: none; }
+.ph-pdf:hover { text-decoration: underline; }
+.ph-list .cl-foot a { color: var(--ink-dim); text-decoration: none; }
+.ph-list .cl-foot a:hover { color: var(--ink); text-decoration: underline; }
+.ph-list .cl-foot { padding: 6px 11px 8px; border-top: 1px solid var(--line-soft); font-family: var(--mono); font-size: 8.5px; color: var(--ink-faint); }
+.layer-toggle.ph { --c: #4fc3f7; }
+.layer-toggle.war { --c: #ff3b52; }
 /* Right-edge tabs, one per panel, that tuck it away (like the briefing tab) */
 .rs-tabs {
   position: absolute; right: 0; top: 22px; z-index: 22;

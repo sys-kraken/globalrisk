@@ -424,10 +424,13 @@
           <!-- Right-hand stacks: panels flow down/up instead of stacking on top of
            each other, so any combination of them can be open at once. -->
           <div class="rs-tabs" id="rs-tabs">
-            <button type="button" class="rs-tab" data-panel="storm-list" data-name="storms" hidden>
+            <button type="button" class="rs-tab" data-panel="storm-list" data-name="storms" data-label="active storms" hidden>
               <svg class="rs-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
-            <button type="button" class="rs-tab" data-panel="conflict-list" data-name="conflicts" hidden>
+            <button type="button" class="rs-tab" data-panel="pagasa-list" data-name="pagasa" data-label="PAGASA wind signals" hidden>
+              <svg class="rs-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
+            <button type="button" class="rs-tab" data-panel="conflict-list" data-name="conflicts" data-label="active conflicts" hidden>
               <svg class="rs-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
           </div>
@@ -528,7 +531,8 @@
               <span class="layer-toggle a" data-layer="alerts" data-tip="Disaster alerts from GDACS, the UN and EU global alert system"><span class="swatch"></span>Disaster alerts</span>
               <span class="layer-toggle fr off" id="toggle-fires" data-tip="NASA FIRMS active-fire detections (VIIRS satellite)"><span class="swatch"></span>Fires<span
                   id="fire-count"></span></span>
-              <span class="layer-toggle war" id="toggle-conflicts" data-tip="Wars, armed clashes and military tension between countries, drawn between their capitals. A curated list, last reviewed mid-2026: click a line for the latest news"><span class="swatch"></span>Conflicts<span class="lt-n"></span></span></div>
+              <span class="layer-toggle war" id="toggle-conflicts" data-tip="Ongoing armed conflicts: ACLED event data for the last 30 days, or Wikipedia's List of ongoing armed conflicts when ACLED is unavailable. Refreshed every few hours. Rings mark the main country, lines join countries fighting each other. Color shows combat deaths per year"><span class="swatch"></span>Conflicts<span class="lt-n"></span></span>
+              <span class="layer-toggle ph" id="toggle-pagasa" data-tip="PAGASA Tropical Cyclone Wind Signals for the Philippines, from the latest official bulletin (read by PAGASA Parser). Shows only while PAGASA has a storm in its area"><span class="swatch"></span>PH signals<span class="lt-n"></span></span></div>
             </div>
             <div class="lg">
               <span class="lg-label">Map</span><div class="lg-items">
