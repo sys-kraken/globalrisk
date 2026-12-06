@@ -123,11 +123,29 @@ async function loadThread(id) {
       isAdmin ? get(['ticket_private', id, 'notes']).catch(() => []) : [],
     ]);
     threads.set(id, { comments, notes });
+    await upgradeNote(id);
   } catch (e) {
     console.error(e);
-    threads.set(id, { comments: [], notes: [], failed: true });
+    threads.set(id, { comments: [], notes: [], failed: true, denied: e && e.code === 'permission-denied' });
   }
   render();
+}
+
+// The old single "public response" (adminNote) becomes a real team comment the
+// first time an admin opens the ticket, so it gets replies and reactions too.
+async function upgradeNote(id) {
+  const t = tickets.find((x) => x.id === id), th = threads.get(id);
+  if (!isAdmin || !user || !t || !t.adminNote || !th || th === 'loading') return;
+  try {
+    const ref = F.doc(F.collection(db, 'tickets', id, 'comments'));
+    const data = { body: t.adminNote, author: 'GlobalRisk team', uid: user.uid, kind: 'team', createdAt: F.serverTimestamp() };
+    const b = F.writeBatch(db);
+    b.set(ref, data);
+    b.update(F.doc(db, 'tickets', id), { adminNote: '', commentCount: F.increment(1), updatedAt: F.serverTimestamp() });
+    await b.commit();
+    th.comments.unshift({ ...data, id: ref.id, createdAt: F.Timestamp.now() });
+    t.adminNote = ''; t.commentCount = (t.commentCount || 0) + 1;
+  } catch (e) { /* rules not published yet: keep showing the old response */ }
 }
 
 // a random secret kept in this browser, so the board shows this visitor the
@@ -225,7 +243,11 @@ function threadHtml(t) {
   const items = threadItems(t, th);
   const ids = new Set(items.map((c) => c.id));
   const tops = items.filter((c) => !c.parent || !ids.has(c.parent)).sort((a, b) => (a.legacy ? -1 : b.legacy ? 1 : ms(a.createdAt) - ms(b.createdAt)));
-  if (th.failed) h += '<p class="fbc-none">Could not load comments right now.</p>';
+  if (th.failed) {
+    h += th.denied && isAdmin
+      ? '<p class="fbc-none fbc-warn">Firestore refused to read comments: the security rules in Firebase are older than the site. Publish the current <code>firestore.rules</code> (Firebase console → Firestore Database → Rules → Publish).</p>'
+      : '<p class="fbc-none">Could not load comments right now.</p>';
+  }
   else if (!tops.length) h += '<p class="fbc-none">No comments yet.</p>';
   if (tops.length) {
     h += '<ol class="fbc-list">' + tops.map((c) => {
@@ -370,7 +392,8 @@ async function postComment(form) {
     ui.reply = '';
     render();
   } catch (e) {
-    err.textContent = e.code ? 'Could not post: ' + e.code : e.message;
+    err.textContent = e.code === 'permission-denied' && isAdmin ? 'Refused by Firestore: publish the current firestore.rules in the Firebase console.'
+      : e.code ? 'Could not post: ' + e.code : e.message;
     btn.disabled = false;
   }
 }
