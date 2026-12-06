@@ -59,8 +59,8 @@ A live world map of what is happening right now: earthquakes, storms, disaster a
 
 ### Pages and alerts
 
-- **Country and event pages** (`/countries`, `/events`), guides, an El Niño page and a public feedback board.
-- **Admin dashboard** (`/admin`): Google sign-in for admins, with a left panel for visit statistics (time spent, visits, page views, countries), a visitor list (IP address, location, device, referrer) and the feedback board.
+- **Country and event pages** (`/countries`, `/events`), guides, an El Niño page and a public feedback board where visitors and the team comment on tickets.
+- **Admin dashboard** (`/admin`): Google sign-in for admins, with a left panel for visit statistics (time spent, visits, page views, countries), a live visitor list (IP address, location, device, referrer, pages viewed) and the feedback board.
 - **Optional background monitor:** keeps an event history, shows what is new since your last visit and sends push alerts based on your own rules, even with the tab closed.
 
 ---

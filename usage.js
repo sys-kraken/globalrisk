@@ -1,7 +1,7 @@
 /*
  * Visitor analytics for the admin dashboard (see lib/usage.js and the privacy policy).
  *
- * On each page load it reports the page, the referring site, the browser's
+ * On each page load it reports the page and its title, the referring site, the browser's
  * language, screen size and time zone; then, every few minutes, how many seconds
  * the page was visible and in use (counting stops after 30 minutes without a
  * click, key, scroll or touch). A visit starts after 30 minutes of inactivity.
@@ -41,7 +41,7 @@
   try { const r = new URL(document.referrer); if (r.origin !== location.origin) ref = r.origin + r.pathname; } catch (e) { /* none */ }
   let tz = '';
   try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* none */ }
-  post({ id, s: 0, h: 1, n: newVisit ? 1 : 0, p: location.pathname, r: ref, l: navigator.language || '', sc: screen.width + 'x' + screen.height, tz });
+  post({ id, s: 0, h: 1, n: newVisit ? 1 : 0, p: location.pathname, ti: document.title.slice(0, 120), r: ref, l: navigator.language || '', sc: screen.width + 'x' + screen.height, tz });
 
   // time in use
   let pending = 0, lastInput = Date.now(), lastTick = Date.now(), lastSent = Date.now();

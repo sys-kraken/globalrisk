@@ -47,17 +47,24 @@ For local dev, put the same five variables in `.env.local`. Note that local dev 
 ## 6. Check it
 1. Open `https://globalrisk.site/feedback`: it should say "No tickets yet".
 2. Send a report from the dashboard: it appears on the board as `#1` under a random name.
-3. Click **Admin sign in**, sign in with the Google account from step 3: the header shows "· admin" and
-   each opened ticket gets an Admin box (reporter email/page/browser, status, public response, delete).
+3. Sign in at `/admin` with the Google account from step 3, then open **Feedback**: each opened ticket
+   gets an Admin box (reporter email/page/browser, status, delete), and you can post public comments as
+   the team or internal notes only admins see.
+4. As a visitor, comment on a ticket or reply to a comment: it appears under the visitor's random name,
+   marked **Reporter** when it comes from the browser that sent the report.
 
 ## Data model
 | Collection         | Who can read | Contents |
 |--------------------|--------------|----------|
-| `tickets`          | everyone     | number, type, title, message, random name, status, public response, file list |
+| `tickets`          | everyone     | number, type, title, message, random name, reporter tag, status, comment count, file list |
+| `tickets/{id}/comments` | everyone | comments and one-level replies: body, author, kind (team or visitor), visitor tag, reactions (visitor tags per emoji) |
 | `ticket_files`     | everyone     | one screenshot per document, as a data URL |
 | `ticket_private`   | admins       | email, page, screen size, browser, hashed IP |
+| `ticket_private/{id}/notes` | admins | internal notes |
 | `admins`           | that admin   | allow-list, keyed by email |
 | `meta/counter`     | nobody       | next ticket number (server only) |
 
-Only `/api/feedback` (Admin SDK) can create tickets, so the rate limit (6/hour/visitor, needs Upstash)
-and the spam honeypot always apply. Admins can change only `status` and the public response, or delete.
+Only `/api/feedback` (Admin SDK) can create tickets and visitor comments, so the rate limits (6 reports and
+20 comments and 120 reactions an hour per visitor, needs Upstash) and the spam honeypot always apply. Admins can change the
+status, write, edit and delete comments and notes, or delete a ticket. After changing `firestore.rules`,
+publish it again (step 2).

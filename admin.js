@@ -12,7 +12,10 @@ const msgEl = $('#adm-msg'), sideEl = $('#adm-side'), userEl = $('#adm-user'), t
 const VIEWS = ['overview', 'visitors', 'feedback'];
 
 let A, auth, user = null, timer = null, authed = false, fbLoaded = false;
-let visitorsList = [], visitorsMore = false, visitorsTotal = 0, openVisitor = null;
+let visitorsList = [], visitorsMore = false, visitorsTotal = 0, openVisitor = null, visitorsAt = 0;
+const trails = new Map();                           // visitor id → [{ t, p, ti, n }] | 'loading' | 'error'
+const LIVE = 6 * 60 * 1000;                         // seen this recently = online now (matches lib/usage.js)
+const VISITORS_EVERY = 30 * 1000, OVERVIEW_EVERY = 5 * 60 * 1000;
 
 /* ---- formatting ---- */
 function dur(s) {                                   // 45s · 12m · 3h 20m
@@ -36,6 +39,7 @@ function ago(t) {
   if (s < 30 * 86400) return Math.round(s / 86400) + ' d ago';
   return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
+const clock = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const when = (t) => (t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–');
 // the region is a code (e.g. "CA", "00"), so it is shown only when there is no city
 const place = (v) => [v.city || v.region, country(v.cc)].filter(Boolean).join(', ');
@@ -69,7 +73,7 @@ function show() {
   document.querySelectorAll('.adm-nav-i[data-view]').forEach((a) => { const on = a.dataset.view === v; a.classList.toggle('on', on); a.setAttribute('aria-current', on ? 'page' : 'false'); });
   tipEl.hidden = true;
   if (v === 'overview') loadOverview();
-  if (v === 'visitors' && !visitorsList.length) loadVisitors(0);
+  if (v === 'visitors') { if (!visitorsList.length) loadVisitors(0); else if (Date.now() - visitorsAt >= VISITORS_EVERY) refreshVisitors(); }
   if (v === 'feedback' && !fbLoaded) { fbLoaded = true; import('/feedback-board.js'); }
 }
 addEventListener('hashchange', show);
@@ -87,8 +91,14 @@ async function enter() {
     renderOverview(d);
     show();
     clearInterval(timer);
-    // every 5 minutes while the page is in view (each refresh costs ~100 database commands)
-    timer = setInterval(() => { if (document.visibilityState === 'visible' && currentView() === 'overview') loadOverview(); }, 5 * 60 * 1000);
+    // while the page is in view: the visitor list every 30 seconds (a few database
+    // commands), the overview every 5 minutes (~100 commands per refresh)
+    timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      const v = currentView();
+      if (v === 'visitors' && Date.now() - visitorsAt >= VISITORS_EVERY - 1000) refreshVisitors();
+      if (v === 'overview' && Date.now() - lastOverview >= OVERVIEW_EVERY - 1000) loadOverview(true);
+    }, VISITORS_EVERY);
   } catch (e) {
     message('Could not load the dashboard right now. <button type="button" class="adm-link" id="adm-retry">Try again</button>');
   }
@@ -162,7 +172,7 @@ function renderOverview(d) {
     + hbars('Time per visitor <span class="adm-dim">last 30 days</span>', m.buckets.map((b) => ({ label: esc(b.label), n: b.visitors })))
     + '</div>'
     + topVisitors(m.top)
-    + '<p class="adm-note">' + num(d.known) + ' visitors on record (last 90 days). Time counts only while the site is open, visible and in use, and stops after 30 minutes without activity; '
+    + '<p class="adm-note">' + num(d.known) + ' visitors on record (last 12 months). Time counts only while the site is open, visible and in use, and stops after 30 minutes without activity; '
     + 'a new visit starts after 30 minutes away. Visitors with Global Privacy Control or Do Not Track are not counted. Days are in UTC. Updated ' + esc(new Date(d.generated).toLocaleTimeString()) + '.</p>';
   wireChart(d.daily);
 }
@@ -195,10 +205,61 @@ async function loadVisitors(offset) {
     if (d.denied) return;
     visitorsList = offset ? visitorsList.concat(d.visitors) : d.visitors;
     visitorsMore = !!d.more; visitorsTotal = d.total;
+    if (!offset) visitorsAt = Date.now();
     renderVisitors();
   } catch (e) {
     box.innerHTML = '<div class="adm-card adm-msg">Could not load visitors. <button type="button" class="adm-link" id="adm-v-retry">Try again</button></div>';
   }
+}
+
+// the first page again, merged into what is loaded, so "Load more" pages and the open row stay put
+let refreshing = false;
+async function refreshVisitors() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const d = await api('visitors', '&offset=0');
+    if (d.denied) return;
+    const fresh = new Set(d.visitors.map((v) => v.id));
+    visitorsList = d.visitors.concat(visitorsList.slice(d.visitors.length).filter((v) => !fresh.has(v.id)));
+    visitorsTotal = d.total; visitorsAt = Date.now();
+    if (openVisitor) loadTrail(openVisitor, true);
+    renderVisitors();
+  } catch (e) { /* keep what is shown; the next tick tries again */ } finally { refreshing = false; }
+}
+
+async function loadTrail(id, quiet) {
+  if (!quiet) trails.set(id, 'loading');
+  try {
+    const d = await api('trail', '&id=' + encodeURIComponent(id));
+    if (!d.denied) trails.set(id, d.trail || []);
+  } catch (e) { if (!quiet) trails.set(id, 'error'); }
+  if (openVisitor === id) renderVisitors();
+}
+
+// pages viewed, newest first, split into visits; a page's time is until the next page
+function trailHtml(v) {
+  const tr = trails.get(v.id);
+  if (!tr || tr === 'loading') return '<p class="adm-dim">Loading pages…</p>';
+  if (tr === 'error') return '<p class="adm-dim">Could not load the pages.</p>';
+  if (!tr.length) return '<p class="adm-dim">No pages recorded yet.</p>';
+  const online = Date.now() - v.last < LIVE;
+  const visits = [];
+  tr.slice().reverse().forEach((x, i, all) => {                 // oldest first, to group into visits
+    const prev = all[i - 1];
+    if (!visits.length || x.n || (prev && x.t - prev.t > 30 * 60 * 1000)) visits.push([]);
+    visits[visits.length - 1].push(x);
+  });
+  return visits.reverse().map((pages, vi) => {
+    const items = pages.map((x, i) => {
+      const next = pages[i + 1];
+      const stay = next ? dur((next.t - x.t) / 1000) : vi === 0 && online ? 'now' : '';
+      return '<li><span class="adm-tr-t">' + esc(clock(x.t)) + '</span>'
+        + '<span class="adm-tr-p"><b>' + esc(x.ti || x.p) + '</b>' + (x.ti ? '<code>' + esc(x.p) + '</code>' : '') + '</span>'
+        + '<span class="adm-tr-d">' + (stay === 'now' ? '<span class="adm-live">on this page</span>' : esc(stay)) + '</span></li>';
+    }).reverse().join('');                                       // newest first inside a visit too
+    return '<div class="adm-tr-v"><div class="adm-tr-h">Visit · ' + esc(when(pages[0].t)) + ' · ' + plural(pages.length, 'page') + '</div><ol class="adm-tr">' + items + '</ol></div>';
+  }).join('');
 }
 
 function visitorDetail(v) {
@@ -212,14 +273,14 @@ function visitorDetail(v) {
     + row('First seen', esc(when(v.first))) + row('Last seen', esc(when(v.last)))
     + row('Came from', v.ref ? esc(v.ref) : 'Direct or unknown')
     + row('First page', esc(v.landing)) + row('Last page', esc(v.path))
-    + '</dl></td></tr>';
+    + '</dl><div class="adm-trail"><h4>Pages viewed <span class="adm-dim">newest first</span></h4>' + trailHtml(v) + '</div></td></tr>';
 }
 
 function renderVisitors() {
   const q = (($('#adm-v-q') || {}).value || '').trim().toLowerCase();
   const list = q ? visitorsList.filter((v) => [v.id, v.ip, v.city, v.region, country(v.cc), v.cc, v.browser, v.os, v.device, v.ref].join(' ').toLowerCase().includes(q)) : visitorsList;
   const rows = list.map((v) => '<tr class="adm-vr' + (openVisitor === v.id ? ' open' : '') + '" data-id="' + esc(v.id) + '" tabindex="0">'
-    + '<td>' + esc(ago(v.last)) + '</td>'
+    + '<td>' + (Date.now() - v.last < LIVE ? '<span class="adm-live">Online now</span>' : esc(ago(v.last))) + '</td>'
     + '<td class="adm-loc">' + flag(v.cc) + esc(v.city || country(v.cc)) + '</td>'
     + '<td class="adm-ip">' + (v.ip ? esc(v.ip) : '<span class="adm-dim">–</span>') + '</td>'
     + '<td class="n">' + num(v.visits) + '</td><td class="n">' + dur(v.seconds) + '</td><td class="n">' + num(v.pages) + '</td>'
@@ -228,13 +289,17 @@ function renderVisitors() {
     + (openVisitor === v.id ? visitorDetail(v) : '')).join('');
   const prev = $('#adm-v-q');
   const hadFocus = prev && document.activeElement === prev, caret = prev ? prev.selectionStart : 0;
-  $('#adm-visitors').innerHTML = '<div class="adm-card adm-vcard"><div class="adm-card-h"><h3>' + plural(visitorsTotal, 'visitor') + ' <span class="adm-dim">last 90 days</span></h3>'
+  const sx = ($('#adm-visitors .adm-tscroll') || {}).scrollLeft || 0;   // keep a sideways-scrolled table in place
+  const online = visitorsList.filter((v) => Date.now() - v.last < LIVE).length;
+  $('#adm-visitors').innerHTML = '<div class="adm-card adm-vcard"><div class="adm-card-h"><h3>' + plural(visitorsTotal, 'visitor') + ' <span class="adm-dim">last 12 months'
+    + (online ? ' · ' + num(online) + ' online now' : '') + '</span></h3>'
     + '<input id="adm-v-q" class="adm-search" type="search" placeholder="Search IP, place, browser…" autocomplete="off" value="' + esc(q) + '" /></div>'
     + (list.length ? '<div class="adm-tscroll"><table class="adm-vt"><thead><tr><th>Last seen</th><th>Location</th><th>IP address</th><th class="n">Visits</th><th class="n">Time</th><th class="n">Pages</th><th>Device</th><th>Came from</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
       : '<p class="adm-dim">' + (q ? 'No visitors match.' : 'No visitors yet.') + '</p>')
     + (visitorsMore && !q ? '<div class="adm-more"><button type="button" class="adm-link" id="adm-v-more">Load more</button></div>' : '')
-    + '<p class="adm-note">Click a row for details. IP addresses and cities are not stored for visitors in the EEA, the UK and Switzerland. Records are deleted 90 days after the last visit.</p></div>';
+    + '<p class="adm-note">Updates every 30 seconds' + (visitorsAt ? ' (last ' + esc(new Date(visitorsAt).toLocaleTimeString('en-GB')) + ')' : '') + '. Click a row for details and the pages viewed. IP addresses and cities are not stored for visitors in the EEA, the UK and Switzerland. Records are deleted a year after the last visit.</p></div>';
   if (hadFocus) { const el = $('#adm-v-q'); el.focus(); el.setSelectionRange(caret, caret); }
+  if (sx) { const sc = $('#adm-visitors .adm-tscroll'); if (sc) sc.scrollLeft = sx; }
 }
 
 /* ---- sign-in ---- */
@@ -276,7 +341,11 @@ document.addEventListener('click', async (e) => {
   else if (t.id === 'adm-retry') enter();
   else if (t.id === 'adm-v-retry') loadVisitors(0);
   else if (t.id === 'adm-v-more') { t.disabled = true; loadVisitors(visitorsList.length); }
-  else if (t.classList.contains('adm-vr')) { openVisitor = openVisitor === t.dataset.id ? null : t.dataset.id; renderVisitors(); }
+  else if (t.classList.contains('adm-vr')) {
+    openVisitor = openVisitor === t.dataset.id ? null : t.dataset.id;
+    if (openVisitor) loadTrail(openVisitor, trails.has(openVisitor) && trails.get(openVisitor) !== 'error');
+    renderVisitors();
+  }
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('adm-vr')) e.target.click();

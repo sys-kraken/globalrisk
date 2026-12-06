@@ -6667,6 +6667,20 @@ else initMissing();
       : new File([f], 'pasted-screenshot' + (i ? '-' + (i + 1) : '') + '.png', { type: f.type }))));
   });
 
+  // a random secret kept in this browser: the feedback board shows the same
+  // random name on this report and on any comments made here later
+  function feedbackKey() {
+    try {
+      let k = localStorage.getItem('grsms-fb-key');
+      if (!/^[a-z0-9]{16,64}$/.test(k || '')) {
+        const b = new Uint8Array(20); crypto.getRandomValues(b);
+        k = Array.from(b, (x) => (x % 36).toString(36)).join('');
+        localStorage.setItem('grsms-fb-key', k);
+      }
+      return k;
+    } catch { return ''; }
+  }
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(form);
@@ -6682,7 +6696,7 @@ else initMissing();
       const r = await fetch('/api/feedback', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          type, message, email, website: fd.get('website') || '',
+          type, message, email, website: fd.get('website') || '', key: feedbackKey(),
           page: location.pathname + location.search + (state.country ? ' · country=' + state.country.id : ''),
           viewport: innerWidth + 'x' + innerHeight,
           attachments: atts.map((a) => ({ name: a.name, data: a.data })),

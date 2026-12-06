@@ -2,7 +2,9 @@
  * GlobalRisk public feedback board (/feedback).
  * Reads tickets straight from Firestore; anyone can read. Admins sign in on
  * /admin with Google; if their email is on the admins/ allow-list they can change a
- * ticket's status, reply, or delete it. firestore.rules enforces all of this
+ * ticket's status, comment as the team, add internal notes, or delete it.
+ * Visitors can comment and reply too: their comments go through /api/feedback,
+ * which checks and rate-limits them. firestore.rules enforces all of this
  * server-side; the UI only hides controls a visitor could not use anyway.
  */
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
@@ -33,6 +35,12 @@ const filt = { type: '', status: '', q: '' };
 let F, A, db, auth;                       // firestore + auth modules, instances
 let tickets = [], lastDoc = null, isAdmin = false, user = null;
 const open = new Set();                   // expanded ticket ids
+const threads = new Map();                // ticket id → { comments, notes } | 'loading'
+const drafts = new Map();                 // composer → text typed so far (survives re-renders)
+const ui = { reply: '', edit: '', picker: '', mode: new Map() };   // open reply box, comment being edited, open reaction picker, admin composer mode per ticket
+const RX = [['up', '👍', 'Thumbs up'], ['down', '👎', 'Thumbs down'], ['heart', '❤️', 'Heart'], ['laugh', '😄', 'Laugh'], ['party', '🎉', 'Celebrate'], ['eyes', '👀', 'Looking']];
+const ICON_REACT = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/></svg>';
+const MAX_COMMENT = 2000;
 const fileCache = new Map();              // file id → data URL
 const privCache = new Map();              // ticket id → private doc
 
@@ -103,6 +111,43 @@ async function fileData(f) {
   return url;
 }
 
+async function loadThread(id) {
+  threads.set(id, 'loading');
+  const get = async (path) => {
+    const snap = await F.getDocs(F.query(F.collection(db, ...path), F.orderBy('createdAt', 'asc'), F.limit(500)));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  };
+  try {
+    const [comments, notes] = await Promise.all([
+      get(['tickets', id, 'comments']),
+      isAdmin ? get(['ticket_private', id, 'notes']).catch(() => []) : [],
+    ]);
+    threads.set(id, { comments, notes });
+  } catch (e) {
+    console.error(e);
+    threads.set(id, { comments: [], notes: [], failed: true });
+  }
+  render();
+}
+
+// a random secret kept in this browser, so the board shows this visitor the
+// same name on their ticket and their comments (app.js keeps the same key)
+function visitorKey() {
+  try {
+    let k = localStorage.getItem('grsms-fb-key');
+    if (!/^[a-z0-9]{16,64}$/.test(k || '')) {
+      const b = new Uint8Array(20); crypto.getRandomValues(b);
+      k = Array.from(b, (x) => (x % 36).toString(36)).join('');
+      localStorage.setItem('grsms-fb-key', k);
+    }
+    return k;
+  } catch { return ''; }
+}
+const myName = () => { try { return localStorage.getItem('grsms-fb-name') || ''; } catch { return ''; } };
+// this browser's public tag (from the server), to show which reactions are yours
+const myTag = () => { try { return localStorage.getItem('grsms-fb-tag') || ''; } catch { return ''; } };
+const saveTag = (t) => { if (t) try { localStorage.setItem('grsms-fb-tag', t); } catch { /* storage blocked */ } };
+
 /* ---- rendering -------------------------------------------------------- */
 function visible() {
   const q = filt.q.trim().toLowerCase();
@@ -131,7 +176,7 @@ function ticketHtml(t) {
     + `<span class="fbt-meta">#${esc(t.num || '')} · ${esc(TYPE[t.type] || 'Feedback')} · <span class="fbt-st st-${status}">${esc(STATUS[status])}</span>`
     + ` · ${esc(t.name || 'Anonymous')} · ${esc(when(t.createdAt))}</span></span>`
     + `<span class="fbt-ind">${files.length ? `<span title="${files.length} image${files.length > 1 ? 's' : ''}">${ICON_IMG}${files.length}</span>` : ''}`
-    + `${t.adminNote ? `<span class="fbt-ind-reply" title="The team replied">${ICON_REPLY}</span>` : ''}</span>`
+    + `${commentCount(t) ? `<span title="${commentCount(t)} comment${commentCount(t) > 1 ? 's' : ''}">${ICON_REPLY}${commentCount(t)}</span>` : ''}</span>`
     + `</button>`;
   if (isOpen) {
     h += `<div class="fbt-body"><p class="fbt-msg">${esc(t.message)}</p>`;
@@ -139,9 +184,9 @@ function ticketHtml(t) {
       h += '<div class="fbt-files">' + files.map((f) => `<button type="button" class="fbt-file" data-file="${esc(f.id)}" aria-label="View ${esc(f.name)}">`
         + `<img alt="${esc(f.name)}" data-src-file="${esc(f.id)}" /></button>`).join('') + '</div>';
     }
-    if (t.adminNote) h += `<div class="fbt-reply"><span class="fbt-reply-h">GlobalRisk team</span><p>${esc(t.adminNote)}</p></div>`;
     h += `<a class="fbt-link" href="#t-${esc(t.id)}">Copy link</a>`;
     if (isAdmin) h += adminHtml(t);
+    h += threadHtml(t);
     h += '</div>';
   }
   return h + '</article>';
@@ -156,17 +201,236 @@ function adminHtml(t) {
   return `<form class="fbt-admin" data-admin="${esc(t.id)}">`
     + `<div class="fbt-admin-h">Admin</div>`
     + `<div class="fbt-priv">${priv}</div>`
-    + `<label>Status <select name="status">${Object.keys(STATUS).map((k) => `<option value="${k}"${k === t.status ? ' selected' : ''}>${STATUS[k]}</option>`).join('')}</select></label>`
-    + `<label>Public response <textarea name="adminNote" rows="3" maxlength="4000" placeholder="Shown publicly under the ticket">${esc(t.adminNote || '')}</textarea></label>`
-    + `<div class="fbt-admin-actions"><button type="button" class="fbt-del" data-del="${esc(t.id)}">Delete ticket</button>`
-    + `<span class="fbt-saved" aria-live="polite"></span><button type="submit" class="fbt-save">Save</button></div></form>`;
+    + `<div class="fbt-admin-actions"><label class="fbt-status">Status <select name="status" data-status="${esc(t.id)}">${Object.keys(STATUS).map((k) => `<option value="${k}"${k === t.status ? ' selected' : ''}>${STATUS[k]}</option>`).join('')}</select></label>`
+    + `<span class="fbt-saved" aria-live="polite"></span><button type="button" class="fbt-del" data-del="${esc(t.id)}">Delete ticket</button></div></form>`;
+}
+
+/* ---- comments --------------------------------------------------------- */
+const commentCount = (t) => (t.commentCount || 0) + (t.adminNote ? 1 : 0);
+const ms = (ts) => (ts && ts.toMillis ? ts.toMillis() : 0);
+
+// every comment on a ticket, the old single "team reply" (adminNote) first
+function threadItems(t, th) {
+  const items = [];
+  if (t.adminNote) items.push({ id: '_note', body: t.adminNote, author: 'GlobalRisk team', kind: 'team', legacy: true });
+  th.comments.forEach((c) => items.push(c));
+  th.notes.forEach((n) => items.push({ ...n, internal: true }));
+  return items;
+}
+
+function threadHtml(t) {
+  const th = threads.get(t.id);
+  let h = `<section class="fbc" aria-label="Comments"><h4 class="fbc-h">Comments${commentCount(t) ? ` <span>${commentCount(t)}</span>` : ''}</h4>`;
+  if (!th || th === 'loading') return h + '<p class="fbc-none">Loading comments…</p></section>';
+  const items = threadItems(t, th);
+  const ids = new Set(items.map((c) => c.id));
+  const tops = items.filter((c) => !c.parent || !ids.has(c.parent)).sort((a, b) => (a.legacy ? -1 : b.legacy ? 1 : ms(a.createdAt) - ms(b.createdAt)));
+  if (th.failed) h += '<p class="fbc-none">Could not load comments right now.</p>';
+  else if (!tops.length) h += '<p class="fbc-none">No comments yet.</p>';
+  if (tops.length) {
+    h += '<ol class="fbc-list">' + tops.map((c) => {
+      const replies = items.filter((r) => r.parent === c.id).sort((a, b) => ms(a.createdAt) - ms(b.createdAt));
+      return `<li>${commentHtml(t, c)}`
+        + (replies.length ? `<ol class="fbc-replies">${replies.map((r) => `<li>${commentHtml(t, r)}</li>`).join('')}</ol>` : '')
+        + (ui.reply === t.id + ':' + c.id ? `<div class="fbc-replybox">${composerHtml(t, c.id)}</div>` : '')
+        + '</li>';
+    }).join('') + '</ol>';
+  }
+  return h + composerHtml(t, '') + '</section>';
+}
+
+function commentHtml(t, c) {
+  const key = t.id + ':' + (c.internal ? 'n' : 'c') + ':' + c.id;
+  const team = c.kind === 'team';
+  const badges = (c.internal ? '<span class="fbc-badge internal">Internal note</span>' : '')
+    + (team && !c.internal ? '<span class="fbc-badge team">Team</span>' : '')
+    + (!team && c.tag && c.tag === t.tag ? '<span class="fbc-badge">Reporter</span>' : '');
+  const name = team && !c.internal ? 'GlobalRisk team' : (c.author || 'Anonymous');
+  const initials = team && !c.internal ? 'GR' : name.split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase();
+  let h = `<div class="fbc-c${c.internal ? ' internal' : ''}${team ? ' team' : ''}" id="c-${esc(c.id)}">`
+    + `<span class="fbc-av" aria-hidden="true">${esc(initials)}</span><div class="fbc-main">`
+    + `<div class="fbc-meta"><b>${esc(name)}</b>${badges}<span class="fbc-when">${c.legacy ? '' : esc(when(c.createdAt))}${c.editedAt ? ' · edited' : ''}</span></div>`;
+  if (ui.edit === key) {
+    h += `<form class="fbc-form fbc-edit" data-edit="${esc(key)}"><textarea data-draft="edit:${esc(key)}" rows="3" maxlength="${MAX_COMMENT}" aria-label="Edit comment">${esc(drafts.has('edit:' + key) ? drafts.get('edit:' + key) : c.body)}</textarea>`
+      + `<div class="fbc-actions"><span class="fbc-err" aria-live="polite"></span><button type="button" class="fbc-btn ghost" data-cancel>Cancel</button><button type="submit" class="fbc-btn">Save</button></div></form>`;
+  } else {
+    h += `<p class="fbc-body">${esc(c.body)}</p>`;
+    const acts = [];
+    if (!c.internal && !c.legacy) acts.push(reactionsHtml(t, c));
+    if (!c.internal && !c.legacy) acts.push(`<button type="button" data-reply="${esc(t.id + ':' + (c.parent || c.id))}">Reply</button>`);
+    if (isAdmin && (team || c.internal)) acts.push(`<button type="button" data-edit-c="${esc(key)}">Edit</button>`);
+    if (isAdmin) acts.push(`<button type="button" data-del-c="${esc(key)}">Delete</button>`);
+    if (acts.length) h += `<div class="fbc-acts">${acts.join('')}</div>`;
+  }
+  return h + '</div></div>';
+}
+
+function reactionsHtml(t, c) {
+  const key = t.id + ':' + c.id, me = myTag(), rx = c.reactions || {};
+  const chips = RX.filter(([k]) => Array.isArray(rx[k]) && rx[k].length).map(([k, e, label]) => {
+    const mine = rx[k].includes(me) || rx[k].includes('_me');
+    return `<button type="button" class="fbc-rx${mine ? ' on' : ''}" data-rx="${esc(key + ':' + k)}" aria-pressed="${mine}" title="${esc(label)}${mine ? ' (you)' : ''}">${e}<span>${rx[k].length}</span></button>`;
+  }).join('');
+  const picker = ui.picker === key
+    ? `<span class="fbc-rx-pop" role="menu">${RX.map(([k, e, label]) => `<button type="button" role="menuitem" data-rx="${esc(key + ':' + k)}" title="${esc(label)}" aria-label="${esc(label)}">${e}</button>`).join('')}</span>`
+    : '';
+  return `<span class="fbc-rxs">${chips}<span class="fbc-rx-wrap"><button type="button" class="fbc-rx-add" data-rx-open="${esc(key)}" aria-label="Add a reaction" aria-expanded="${ui.picker === key}" title="React">${ICON_REACT}</button>${picker}</span></span>`;
+}
+
+// toggle a reaction at once, then settle on what the server says
+async function toggleReaction(key) {
+  const [tid, cid, emoji] = key.split(':');
+  const th = threads.get(tid);
+  const c = th && th !== 'loading' && th.comments.find((x) => x.id === cid);
+  if (!c) return;
+  const before = JSON.parse(JSON.stringify(c.reactions || {}));
+  const rx = c.reactions = JSON.parse(JSON.stringify(before));
+  const who = rx[emoji] || [], me = myTag();
+  const mine = who.includes(me) || who.includes('_me');
+  if (mine) { rx[emoji] = who.filter((x) => x !== me && x !== '_me'); if (!rx[emoji].length) delete rx[emoji]; }
+  else rx[emoji] = who.concat(me || '_me');
+  ui.picker = '';
+  render();
+  try {
+    const r = await fetch('/api/feedback', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'react', ticket: tid, comment: cid, emoji, key: visitorKey() }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || 'Could not save your reaction.');
+    saveTag(j.tag);
+    c.reactions = j.reactions || {};
+  } catch (e) {
+    c.reactions = before;
+    console.warn(e.message);
+  }
+  render();
+}
+
+function composerHtml(t, parent) {
+  const internal = isAdmin && !parent && ui.mode.get(t.id) === 'internal';
+  const key = t.id + ':' + (parent || '') + (internal ? ':n' : '');
+  const tabs = isAdmin && !parent
+    ? `<div class="fbc-tabs" role="tablist">${[['public', 'Comment'], ['internal', 'Internal note']].map(([m, l]) => `<button type="button" role="tab" data-mode="${m}" data-t="${esc(t.id)}" aria-selected="${(m === 'internal') === internal}">${l}</button>`).join('')}</div>`
+    : '';
+  const hint = isAdmin ? (internal ? 'Only admins can see internal notes.' : 'Posted publicly as GlobalRisk team.')
+    : (myName() ? `Comments are public. You post as <b>${esc(myName())}</b>.` : 'Comments are public and shown under a random name.');
+  const ph = internal ? 'Add an internal note…' : parent ? 'Write a reply…' : 'Add a comment…';
+  return `<form class="fbc-form${internal ? ' internal' : ''}" data-compose="${esc(t.id)}" data-parent="${esc(parent || '')}" data-internal="${internal ? 1 : ''}">`
+    + tabs
+    + `<textarea data-draft="${esc(key)}" rows="${parent ? 2 : 3}" maxlength="${MAX_COMMENT}" placeholder="${ph}" aria-label="${ph}">${esc(drafts.get(key) || '')}</textarea>`
+    + (isAdmin ? '' : '<input class="fbc-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" />')
+    + `<div class="fbc-actions"><span class="fbc-hint">${hint}</span><span class="fbc-err" aria-live="polite"></span>`
+    + (parent ? '<button type="button" class="fbc-btn ghost" data-cancel>Cancel</button>' : '')
+    + `<button type="submit" class="fbc-btn">${internal ? 'Add note' : parent ? 'Reply' : 'Comment'}</button></div></form>`;
+}
+
+// key "ticket:c|n:comment" → the ticket, the comment and whether it is a note
+function findComment(key) {
+  const [tid, kind, cid] = key.split(':');
+  const t = tickets.find((x) => x.id === tid);
+  const th = threads.get(tid);
+  if (!t || !th || th === 'loading') return {};
+  if (cid === '_note') return { t, th, c: { id: '_note', body: t.adminNote, legacy: true } };
+  const list = kind === 'n' ? th.notes : th.comments;
+  return { t, th, list, c: list.find((x) => x.id === cid), internal: kind === 'n' };
+}
+
+async function postComment(form) {
+  const t = tickets.find((x) => x.id === form.dataset.compose);
+  const ta = form.querySelector('textarea'), err = form.querySelector('.fbc-err'), btn = form.querySelector('[type=submit]');
+  const body = ta.value.trim(), parent = form.dataset.parent || '', internal = !!form.dataset.internal;
+  if (!t) return;
+  if (body.length < 2) { err.textContent = 'Write something first.'; ta.focus(); return; }
+  btn.disabled = true; err.textContent = '';
+  try {
+    const th = threads.get(t.id);
+    if (isAdmin) {
+      const data = { body, author: internal ? (user.displayName || user.email) : 'GlobalRisk team', uid: user.uid, kind: 'team', createdAt: F.serverTimestamp() };
+      if (parent) data.parent = parent;
+      const ref = F.doc(F.collection(db, ...(internal ? ['ticket_private', t.id, 'notes'] : ['tickets', t.id, 'comments'])));
+      const b = F.writeBatch(db);
+      b.set(ref, data);
+      if (!internal) b.update(F.doc(db, 'tickets', t.id), { commentCount: F.increment(1), updatedAt: F.serverTimestamp() });
+      await b.commit();
+      (internal ? th.notes : th.comments).push({ ...data, id: ref.id, createdAt: F.Timestamp.now() });
+    } else {
+      const r = await fetch('/api/feedback', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'comment', ticket: t.id, body, parent, key: visitorKey(), website: (form.website && form.website.value) || '' }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok || !j.comment) throw new Error(j.error || 'Could not post your comment right now.');
+      try { localStorage.setItem('grsms-fb-name', j.comment.author); } catch { /* storage blocked */ }
+      saveTag(j.comment.tag);
+      th.comments.push({ ...j.comment, createdAt: F.Timestamp.now() });
+    }
+    if (!internal) t.commentCount = (t.commentCount || 0) + 1;
+    drafts.delete(ta.dataset.draft);
+    ui.reply = '';
+    render();
+  } catch (e) {
+    err.textContent = e.code ? 'Could not post: ' + e.code : e.message;
+    btn.disabled = false;
+  }
+}
+
+async function saveEdit(form) {
+  const key = form.dataset.edit;
+  const { t, c, internal } = findComment(key);
+  const ta = form.querySelector('textarea'), err = form.querySelector('.fbc-err');
+  const body = ta.value.trim();
+  if (!c) return;
+  if (body.length < 2) { err.textContent = 'Write something first.'; return; }
+  try {
+    if (c.legacy) {
+      await F.updateDoc(F.doc(db, 'tickets', t.id), { adminNote: body, updatedAt: F.serverTimestamp() });
+      t.adminNote = body;
+    } else {
+      await F.updateDoc(F.doc(db, ...(internal ? ['ticket_private', t.id, 'notes', c.id] : ['tickets', t.id, 'comments', c.id])), { body, editedAt: F.serverTimestamp() });
+      Object.assign(c, { body, editedAt: F.Timestamp.now() });
+    }
+    drafts.delete('edit:' + key); ui.edit = '';
+    render();
+  } catch (e) { err.textContent = 'Could not save: ' + (e.code || e.message); }
+}
+
+async function deleteComment(key) {
+  const { t, th, list, c, internal } = findComment(key);
+  if (!c) return;
+  const replies = !internal && !c.legacy ? list.filter((r) => r.parent === c.id) : [];
+  const what = internal ? 'this internal note' : replies.length ? `this comment and its ${replies.length} repl${replies.length > 1 ? 'ies' : 'y'}` : 'this comment';
+  if (!confirm(`Delete ${what} permanently? This cannot be undone.`)) return;
+  try {
+    if (c.legacy) {
+      await F.updateDoc(F.doc(db, 'tickets', t.id), { adminNote: '', updatedAt: F.serverTimestamp() });
+      t.adminNote = '';
+    } else {
+      const gone = [c, ...replies];
+      const b = F.writeBatch(db);
+      gone.forEach((x) => b.delete(F.doc(db, ...(internal ? ['ticket_private', t.id, 'notes', x.id] : ['tickets', t.id, 'comments', x.id]))));
+      if (!internal) b.update(F.doc(db, 'tickets', t.id), { commentCount: Math.max(0, (t.commentCount || 0) - gone.length), updatedAt: F.serverTimestamp() });
+      await b.commit();
+      const keep = list.filter((x) => !gone.includes(x));
+      if (internal) th.notes = keep; else { th.comments = keep; t.commentCount = Math.max(0, (t.commentCount || 0) - gone.length); }
+    }
+    render();
+  } catch (e) { alert('Could not delete: ' + (e.code || e.message)); }
 }
 
 function render() {
   renderStats();
   const list = visible();
   if (!tickets.length) { listEl.innerHTML = '<div class="fbb-empty">No feedback yet.</div>'; return; }
+  // re-rendering replaces the comment boxes: keep the one being typed in focused
+  const a = document.activeElement;
+  const focus = a && a.dataset && a.dataset.draft && listEl.contains(a) ? { key: a.dataset.draft, s: a.selectionStart, e: a.selectionEnd } : null;
   listEl.innerHTML = list.length ? list.map(ticketHtml).join('') : '<div class="fbb-empty">No tickets match these filters.</div>';
+  if (focus) {
+    const el = [...listEl.querySelectorAll('[data-draft]')].find((x) => x.dataset.draft === focus.key);
+    if (el) { el.focus(); try { el.setSelectionRange(focus.s, focus.e); } catch { /* ignore */ } }
+  }
+  open.forEach((id) => { if (!threads.has(id)) loadThread(id); });
   // fill in screenshots and admin details for expanded tickets
   listEl.querySelectorAll('img[data-src-file]').forEach(async (img) => {
     const t = tickets.find((x) => (x.files || []).some((f) => f.id === img.dataset.srcFile));
@@ -197,6 +461,7 @@ async function onAuth(u) {
   adminEl.innerHTML = isAdmin
     ? `<span class="fbb-who" title="${esc(u.email)}">Admin</span><a class="fbb-signin" href="/admin">Dashboard</a>`
     : '';
+  threads.clear();                          // reload: admins also see internal notes
   render();
 }
 
@@ -210,7 +475,54 @@ function wireUi() {
   moreBtn.addEventListener('click', () => { moreBtn.disabled = true; loadPage().finally(() => { moreBtn.disabled = false; }); });
   window.addEventListener('hashchange', openFromHash);
 
+  listEl.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.draft) drafts.set(e.target.dataset.draft, e.target.value); });
+  listEl.addEventListener('keydown', (e) => {   // Ctrl/Cmd+Enter posts
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.matches('.fbc-form textarea')) { e.preventDefault(); e.target.form.requestSubmit(); }
+  });
+  listEl.addEventListener('change', async (e) => {
+    const sel = e.target.closest('[data-status]');
+    if (!sel || !isAdmin) return;
+    const t = tickets.find((x) => x.id === sel.dataset.status);
+    const saved = sel.closest('form').querySelector('.fbt-saved');
+    saved.textContent = 'Saving…';
+    try {
+      await F.updateDoc(F.doc(db, 'tickets', t.id), { status: sel.value, updatedAt: F.serverTimestamp() });
+      t.status = sel.value;
+      render();
+      const s2 = document.querySelector(`[data-admin="${t.id}"] .fbt-saved`);
+      if (s2) { s2.textContent = 'Saved'; setTimeout(() => { s2.textContent = ''; }, 1600); }
+    } catch (err) { saved.textContent = 'Could not save: ' + (err.code || err.message); sel.value = t.status; }
+  });
+
+  // close the reaction picker on a click elsewhere or Escape
+  document.addEventListener('click', (e) => { if (ui.picker && !e.target.closest('.fbc-rx-wrap')) { ui.picker = ''; render(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ui.picker) { ui.picker = ''; render(); } });
+
   listEl.addEventListener('click', async (e) => {
+    const rxBtn = e.target.closest('[data-rx]');
+    if (rxBtn) { toggleReaction(rxBtn.dataset.rx); return; }
+    const rxOpen = e.target.closest('[data-rx-open]');
+    if (rxOpen) {
+      ui.picker = ui.picker === rxOpen.dataset.rxOpen ? '' : rxOpen.dataset.rxOpen;
+      render();
+      const first = ui.picker && listEl.querySelector('.fbc-rx-pop button');
+      if (first) first.focus();
+      return;
+    }
+    const mode = e.target.closest('[data-mode]');
+    if (mode) { ui.mode.set(mode.dataset.t, mode.dataset.mode); render(); focusDraft(mode.dataset.t + ':' + (mode.dataset.mode === 'internal' ? ':n' : '')); return; }
+    const rep = e.target.closest('[data-reply]');
+    if (rep) { ui.reply = rep.dataset.reply; render(); focusDraft(rep.dataset.reply); return; }
+    const ed = e.target.closest('[data-edit-c]');
+    if (ed) { ui.edit = ed.dataset.editC; render(); focusDraft('edit:' + ed.dataset.editC); return; }
+    if (e.target.closest('[data-cancel]')) {
+      const f = e.target.closest('form');
+      if (f.dataset.edit) { drafts.delete('edit:' + f.dataset.edit); ui.edit = ''; } else ui.reply = '';
+      render();
+      return;
+    }
+    const dc = e.target.closest('[data-del-c]');
+    if (dc && isAdmin) { deleteComment(dc.dataset.delC); return; }
     const tog = e.target.closest('[data-toggle]');
     if (tog) {
       const id = tog.dataset.toggle;
@@ -237,7 +549,13 @@ function wireUi() {
       const t = tickets.find((x) => x.id === del.dataset.del);
       if (!t || !confirm(`Delete ticket #${t.num} permanently? This cannot be undone.`)) return;
       try {
+        const [cs, ns] = await Promise.all([
+          F.getDocs(F.collection(db, 'tickets', t.id, 'comments')),
+          F.getDocs(F.collection(db, 'ticket_private', t.id, 'notes')),
+        ]);
         const b = F.writeBatch(db);
+        cs.forEach((d) => b.delete(d.ref));
+        ns.forEach((d) => b.delete(d.ref));
         b.delete(F.doc(db, 'tickets', t.id));
         b.delete(F.doc(db, 'ticket_private', t.id));
         (t.files || []).forEach((f) => b.delete(F.doc(db, 'ticket_files', f.id)));
@@ -247,29 +565,21 @@ function wireUi() {
     }
   });
 
-  listEl.addEventListener('submit', async (e) => {
-    const form = e.target.closest('[data-admin]');
-    if (!form || !isAdmin) return;
-    e.preventDefault();
-    const t = tickets.find((x) => x.id === form.dataset.admin);
-    const status = form.status.value, adminNote = form.adminNote.value.trim();
-    const saved = form.querySelector('.fbt-saved'), btn = form.querySelector('.fbt-save');
-    btn.disabled = true; saved.textContent = 'Saving…';
-    try {
-      await F.updateDoc(F.doc(db, 'tickets', t.id), { status, adminNote, updatedAt: F.serverTimestamp() });
-      Object.assign(t, { status, adminNote });
-      render();
-      const s2 = document.querySelector(`[data-admin="${t.id}"] .fbt-saved`);
-      if (s2) s2.textContent = 'Saved';
-    } catch (err) {
-      saved.textContent = 'Could not save: ' + (err.code || err.message);
-      btn.disabled = false;
-    }
+  listEl.addEventListener('submit', (e) => {
+    const f = e.target;
+    if (f.dataset.compose) { e.preventDefault(); postComment(f); }
+    else if (f.dataset.edit && isAdmin) { e.preventDefault(); saveEdit(f); }
+    else if (f.dataset.admin) e.preventDefault();
   });
 
   const lb = $('#fbb-lightbox');
   lb.addEventListener('click', () => { lb.hidden = true; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !lb.hidden) lb.hidden = true; });
+}
+
+function focusDraft(key) {
+  const el = [...listEl.querySelectorAll('[data-draft]')].find((x) => x.dataset.draft === key);
+  if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
 }
 
 function lightbox(src, alt) {
