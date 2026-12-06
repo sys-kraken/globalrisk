@@ -30,6 +30,8 @@
     { "src": "satellite.min.js", "use": "@vercel/static" },
     { "src": "hls.light.min.js", "use": "@vercel/static" },
     { "src": "feedback-board.js", "use": "@vercel/static" },
+    { "src": "admin.js", "use": "@vercel/static" },
+    { "src": "usage.js", "use": "@vercel/static" },
     { "src": "api/*.js", "use": "@vercel/node", "config": { "includeFiles": ["world-data.js", "lib/**"], "maxDuration": 30 } }
   ],
   "routes": [
@@ -42,6 +44,7 @@
     { "src": "/event/([^/]+)(?:/[^/]*)?", "dest": "/api/pages.js?t=event&id=$1" },
     { "src": "/guides", "dest": "/api/pages.js?t=guides" },
     { "src": "/feedback", "dest": "/api/pages.js?t=feedback" },
+    { "src": "/admin", "dest": "/api/pages.js?t=admin" },
     { "src": "/guides/([^/]+)", "dest": "/api/pages.js?t=guide&slug=$1" },
     { "src": "/el-nino", "dest": "/api/pages.js?t=enso" },
     { "src": "/api/enso", "dest": "/api/pages.js?t=ensodata" },
@@ -61,6 +64,7 @@
     { "src": "/api/flights", "dest": "/api/flights.js" },
     { "src": "/api/radio", "dest": "/api/pages.js?t=radio" },
     { "src": "/api/infra", "dest": "/api/pages.js?t=infra" },
+    { "src": "/api/usage", "dest": "/api/pages.js?t=usage" },
     { "src": "/api/webcams", "dest": "/api/webcams.js" },
     { "src": "/api/weather", "dest": "/api/weather.js" },
     { "src": "/robots.txt", "dest": "/robots.txt" },

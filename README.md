@@ -60,6 +60,7 @@ A live world map of what is happening right now: earthquakes, storms, disaster a
 ### Pages and alerts
 
 - **Country and event pages** (`/countries`, `/events`), guides, an El Niño page and a public feedback board.
+- **Admin dashboard** (`/admin`): Google sign-in for admins, with a left panel for visit statistics (time spent, visits, page views, countries), a visitor list (IP address, location, device, referrer) and the feedback board.
 - **Optional background monitor:** keeps an event history, shows what is new since your last visit and sends push alerts based on your own rules, even with the tab closed.
 
 ---
@@ -130,13 +131,15 @@ Every push to `main` deploys automatically. Responses are cached at Vercel's edg
 index.html          Main app page
 app.js              Globe, map layers, feeds, news, controls and monitor client
 infra-layers.js     Conflict, PAGASA and infrastructure layers, side panels, toolbar tooltips
+admin.js            Admin dashboard (/admin): sign-in, overview, visitors and feedback views
+usage.js            Visit and time-on-site reporting (skipped under Global Privacy Control or Do Not Track)
 styles.css          Styles for the whole site
 sw.js               Service worker for push notifications
 server.js           Local development server: static files and every API route
 vercel.json         Builds, routes and function settings for Vercel
 
 api/                Serverless functions (the Hobby plan allows 12)
-  pages.js          Server-rendered pages, plus the /api/infra, /api/radio, /api/enso and /api/briefing routes
+  pages.js          Server-rendered pages, plus the /api/infra, /api/usage, /api/radio, /api/enso and /api/briefing routes
   fetch.js          Feed proxy, limited to an allowlist of hosts
   live.js           YouTube live-stream lookup
   flights.js        Live aircraft (adsb.fi, adsb.lol, OpenSky)
@@ -154,6 +157,7 @@ lib/
   conflicts.js      Wikipedia conflict list parser; uses ACLED first when configured
   acled.js          ACLED sign-in and 30-day event totals
   pagasa.js         PAGASA bulletins, read through the PAGASA Parser API
+  usage.js          Visitor analytics in Upstash (behind /api/usage); no IP or city for EEA, UK and Swiss visitors; memory only in local development
   radio.js          Radio station directory
   grib2.js          GRIB2 decoder for the weather layer
   feeds.js, rules.js, store.js, push.js   Background monitor: feeds, alert rules, Upstash storage, Web Push

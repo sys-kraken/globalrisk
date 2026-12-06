@@ -1,7 +1,7 @@
 /*
  * GlobalRisk public feedback board (/feedback).
- * Reads tickets straight from Firestore; anyone can read. Admins sign in with
- * Google and, if their email is on the admins/ allow-list, can change a
+ * Reads tickets straight from Firestore; anyone can read. Admins sign in on
+ * /admin with Google; if their email is on the admins/ allow-list they can change a
  * ticket's status, reply, or delete it. firestore.rules enforces all of this
  * server-side; the UI only hides controls a visitor could not use anyway.
  */
@@ -52,7 +52,8 @@ async function boot() {
     import(SDK + 'firebase-app.js'), import(SDK + 'firebase-firestore.js'), import(SDK + 'firebase-auth.js'),
   ]);
   F = fsM; A = authM;
-  const app = appM.initializeApp(cfg.config);
+  // inside the admin dashboard, admin.js has already started the app
+  const app = appM.getApps().length ? appM.getApp() : appM.initializeApp(cfg.config);
   db = F.getFirestore(app);
   auth = A.getAuth(app);
   A.onAuthStateChanged(auth, onAuth);
@@ -192,10 +193,10 @@ async function onAuth(u) {
   if (u && u.email) {
     try { isAdmin = (await F.getDoc(F.doc(db, 'admins', u.email))).exists() && u.emailVerified; } catch { isAdmin = false; }
   }
-  adminEl.innerHTML = !u
-    ? '<button type="button" class="fbb-signin" id="fbb-signin">Admin</button>'
-    : `<span class="fbb-who" title="${esc(u.email)}">${isAdmin ? 'Admin' : 'Not an admin'}</span>`
-      + '<button type="button" class="fbb-signin" id="fbb-signout">Sign out</button>';
+  // signing in happens on /admin; an admin signed in there sees the controls here
+  adminEl.innerHTML = isAdmin
+    ? `<span class="fbb-who" title="${esc(u.email)}">Admin</span><a class="fbb-signin" href="/admin">Dashboard</a>`
+    : '';
   render();
 }
 
@@ -208,15 +209,6 @@ function wireUi() {
   let qT; $('#fbb-q').addEventListener('input', (e) => { clearTimeout(qT); qT = setTimeout(() => { filt.q = e.target.value; render(); }, 150); });
   moreBtn.addEventListener('click', () => { moreBtn.disabled = true; loadPage().finally(() => { moreBtn.disabled = false; }); });
   window.addEventListener('hashchange', openFromHash);
-
-  adminEl.addEventListener('click', async (e) => {
-    if (e.target.id === 'fbb-signin') {
-      try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); }
-      catch (err) { if (err.code !== 'auth/popup-closed-by-user') alert('Sign-in failed: ' + (err.code || err.message)); }
-    } else if (e.target.id === 'fbb-signout') {
-      await A.signOut(auth);
-    }
-  });
 
   listEl.addEventListener('click', async (e) => {
     const tog = e.target.closest('[data-toggle]');

@@ -225,6 +225,8 @@ http
       if (p === '/events') return to('t=events');
       if (p === '/guides') return to('t=guides');
       if (p === '/feedback') return to('t=feedback');
+      if (p === '/admin') return to('t=admin');
+      if (p === '/api/usage') { u.searchParams.set('t', 'usage'); return mountVercel('./api/pages', req, res, u); }
       if (p === '/el-nino') return to('t=enso');
       if (p === '/api/enso') return to('t=ensodata');
       if (p === '/api/radio') { u.searchParams.set('t', 'radio'); return mountVercel('./api/pages', req, res, u); }
