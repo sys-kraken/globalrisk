@@ -41,6 +41,10 @@ const ui = { reply: '', edit: '', picker: '', mode: new Map() };   // open reply
 const RX = [['up', '👍', 'Thumbs up'], ['down', '👎', 'Thumbs down'], ['heart', '❤️', 'Heart'], ['laugh', '😄', 'Laugh'], ['party', '🎉', 'Celebrate'], ['eyes', '👀', 'Looking']];
 const ICON_REACT = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/></svg>';
 const MAX_COMMENT = 2000;
+const catts = new Map();                  // composer → images being attached [{ id, name, data, bytes, busy }]
+const MAX_FILES = 3, MAX_IN = 20 * 1024 * 1024, MAX_OUT = 650 * 1024, MAX_DIM = 1600;
+const OK_TYPES = /^image\/(png|jpeg|webp|gif)$/;
+const ICON_CLIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.5 3.5 0 0 1 5 5L10.3 18a2 2 0 0 1-2.8-2.8l7.9-7.9"/></svg>';
 const fileCache = new Map();              // file id → data URL
 const privCache = new Map();              // ticket id → private doc
 
@@ -164,6 +168,14 @@ function visitorKey() {
 const myName = () => { try { return localStorage.getItem('grsms-fb-name') || ''; } catch { return ''; } };
 // this browser's public tag (from the server), to show which reactions are yours
 const myTag = () => { try { return localStorage.getItem('grsms-fb-tag') || ''; } catch { return ''; } };
+// a visitor's own comment, made in this browser (they can edit or delete it)
+const isMine = (c) => !!c && !c.internal && !c.legacy && c.kind !== 'team' && !c.deleted && !!c.tag && c.tag === myTag();
+async function postFeedback(body) {
+  const r = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, key: visitorKey() }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.error || 'Could not save that right now.');
+  return j;
+}
 const saveTag = (t) => { if (t) try { localStorage.setItem('grsms-fb-tag', t); } catch { /* storage blocked */ } };
 
 /* ---- rendering -------------------------------------------------------- */
@@ -276,12 +288,17 @@ function commentHtml(t, c) {
     h += `<form class="fbc-form fbc-edit" data-edit="${esc(key)}"><textarea data-draft="edit:${esc(key)}" rows="3" maxlength="${MAX_COMMENT}" aria-label="Edit comment">${esc(drafts.has('edit:' + key) ? drafts.get('edit:' + key) : c.body)}</textarea>`
       + `<div class="fbc-actions"><span class="fbc-err" aria-live="polite"></span><button type="button" class="fbc-btn ghost" data-cancel>Cancel</button><button type="submit" class="fbc-btn">Save</button></div></form>`;
   } else {
-    h += `<p class="fbc-body">${esc(c.body)}</p>`;
-    const acts = [];
-    if (!c.internal && !c.legacy) acts.push(reactionsHtml(t, c));
+    h += c.deleted ? '<p class="fbc-body fbc-gone">This comment was deleted.</p>' : c.body ? `<p class="fbc-body">${esc(c.body)}</p>` : '';
+    const files = !c.deleted && Array.isArray(c.files) ? c.files : [];
+    if (files.length) {
+      h += '<div class="fbt-files fbc-files">' + files.map((f) => `<button type="button" class="fbt-file" data-file="${esc(f.id)}" aria-label="View ${esc(f.name)}">`
+        + `<img alt="${esc(f.name)}" data-src-file="${esc(f.id)}" /></button>`).join('') + '</div>';
+    }
+    const acts = [], mine = isMine(c);
+    if (!c.internal && !c.legacy && !c.deleted) acts.push(reactionsHtml(t, c));
     if (!c.internal && !c.legacy) acts.push(`<button type="button" data-reply="${esc(t.id + ':' + (c.parent || c.id))}">Reply</button>`);
-    if (isAdmin && (team || c.internal)) acts.push(`<button type="button" data-edit-c="${esc(key)}">Edit</button>`);
-    if (isAdmin) acts.push(`<button type="button" data-del-c="${esc(key)}">Delete</button>`);
+    if ((isAdmin && (team || c.internal)) || mine) acts.push(`<button type="button" data-edit-c="${esc(key)}">Edit</button>`);
+    if (isAdmin || mine) acts.push(`<button type="button" data-del-c="${esc(key)}">Delete</button>`);
     if (acts.length) h += `<div class="fbc-acts">${acts.join('')}</div>`;
   }
   return h + '</div></div>';
@@ -342,10 +359,68 @@ function composerHtml(t, parent) {
     + tabs
     + `<textarea data-draft="${esc(key)}" rows="${parent ? 2 : 3}" maxlength="${MAX_COMMENT}" placeholder="${ph}" aria-label="${ph}">${esc(drafts.get(key) || '')}</textarea>`
     + (isAdmin ? '' : '<input class="fbc-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" />')
-    + `<div class="fbc-actions"><span class="fbc-hint">${hint}</span><span class="fbc-err" aria-live="polite"></span>`
+    + (internal ? '' : thumbsHtml(key))
+    + `<div class="fbc-actions">`
+    + (internal ? '' : `<button type="button" class="fbc-attach" data-attach="${esc(key)}" title="Attach images (or paste a screenshot)" aria-label="Attach images">${ICON_CLIP}</button>`
+      + `<input type="file" class="fbc-file" data-file-in="${esc(key)}" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />`)
+    + `<span class="fbc-hint">${hint}</span><span class="fbc-err" aria-live="polite"></span>`
     + (parent ? '<button type="button" class="fbc-btn ghost" data-cancel>Cancel</button>' : '')
     + `<button type="submit" class="fbc-btn">${internal ? 'Add note' : parent ? 'Reply' : 'Comment'}</button></div></form>`;
 }
+
+/* ---- images on comments: picked, pasted or dropped, shrunk before upload ---- */
+const dataBytes = (d) => Math.floor((d.length - d.indexOf(',') - 1) * 3 / 4);
+async function shrink(file) {
+  const img = await new Promise((res, rej) => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(u); res(im); };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('unreadable')); };
+    im.src = u;
+  });
+  const k = Math.min(1, MAX_DIM / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  const fmt = c.toDataURL('image/webp', 0.8).startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg';
+  for (let q = 0.82; q >= 0.4; q -= 0.12) { const d = c.toDataURL(fmt, q); if (dataBytes(d) <= MAX_OUT) return d; }
+  throw new Error('too big');
+}
+
+function thumbsHtml(key) {
+  const list = catts.get(key) || [];
+  if (!list.length) return '';
+  return '<ul class="fbc-thumbs">' + list.map((a) => `<li class="${a.busy ? 'busy' : ''}">`
+    + (a.data ? `<img src="${a.data}" alt="">` : '<span class="fbc-spin">Resizing…</span>')
+    + `<button type="button" data-rm-att="${esc(key + '|' + a.id)}" aria-label="Remove ${esc(a.name)}">✕</button></li>`).join('') + '</ul>';
+}
+
+function composerError(key, msg) {
+  const ta = [...listEl.querySelectorAll('[data-draft]')].find((x) => x.dataset.draft === key);
+  const err = ta && ta.form.querySelector('.fbc-err');
+  if (err) err.textContent = msg;
+}
+
+async function addImages(key, files) {
+  const list = catts.get(key) || [];
+  catts.set(key, list);
+  const notes = [];
+  for (const f of files) {
+    if (list.length >= MAX_FILES) { notes.push('Up to ' + MAX_FILES + ' images per comment.'); break; }
+    if (!OK_TYPES.test(f.type)) { notes.push((f.name || 'That file') + ' is not a PNG, JPEG, WebP or GIF image.'); continue; }
+    if (f.size > MAX_IN) { notes.push(f.name + ' is larger than 20 MB.'); continue; }
+    const a = { id: Math.random().toString(36).slice(2, 9), name: f.name || 'screenshot.png', busy: true };
+    list.push(a); render();
+    try { a.data = await shrink(f); a.bytes = dataBytes(a.data); a.busy = false; }
+    catch (e) { list.splice(list.indexOf(a), 1); notes.push(a.name + ' could not be ' + (e.message === 'too big' ? 'made small enough.' : 'read.')); }
+    render();
+  }
+  if (notes.length) composerError(key, notes.join(' '));
+}
+// pasted screenshots arrive as "image.png": give them a clearer name
+const named = (files) => files.map((f, i) => (f.name && f.name !== 'image.png' ? f
+  : new File([f], 'pasted-screenshot' + (i ? '-' + (i + 1) : '') + '.png', { type: f.type })));
 
 // key "ticket:c|n:comment" → the ticket, the comment and whether it is a note
 function findComment(key) {
@@ -362,8 +437,10 @@ async function postComment(form) {
   const t = tickets.find((x) => x.id === form.dataset.compose);
   const ta = form.querySelector('textarea'), err = form.querySelector('.fbc-err'), btn = form.querySelector('[type=submit]');
   const body = ta.value.trim(), parent = form.dataset.parent || '', internal = !!form.dataset.internal;
+  const imgs = internal ? [] : (catts.get(ta.dataset.draft) || []);
   if (!t) return;
-  if (body.length < 2) { err.textContent = 'Write something first.'; ta.focus(); return; }
+  if (imgs.some((a) => a.busy)) { err.textContent = 'Still resizing your images, one moment…'; return; }
+  if (body.length < 2 && !imgs.length) { err.textContent = 'Write something or attach an image first.'; ta.focus(); return; }
   btn.disabled = true; err.textContent = '';
   try {
     const th = threads.get(t.id);
@@ -372,6 +449,10 @@ async function postComment(form) {
       if (parent) data.parent = parent;
       const ref = F.doc(F.collection(db, ...(internal ? ['ticket_private', t.id, 'notes'] : ['tickets', t.id, 'comments'])));
       const b = F.writeBatch(db);
+      if (imgs.length) {
+        data.files = imgs.map((a, i) => ({ id: t.id + '_c' + ref.id + '_' + i, name: a.name.slice(0, 120), type: a.data.slice(5, a.data.indexOf(';')) }));
+        imgs.forEach((a, i) => { b.set(F.doc(db, 'ticket_files', data.files[i].id), { ticket: t.id, name: data.files[i].name, type: data.files[i].type, data: a.data }); fileCache.set(data.files[i].id, a.data); });
+      }
       b.set(ref, data);
       if (!internal) b.update(F.doc(db, 'tickets', t.id), { commentCount: F.increment(1), updatedAt: F.serverTimestamp() });
       await b.commit();
@@ -379,14 +460,17 @@ async function postComment(form) {
     } else {
       const r = await fetch('/api/feedback', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'comment', ticket: t.id, body, parent, key: visitorKey(), website: (form.website && form.website.value) || '' }),
+        body: JSON.stringify({ action: 'comment', ticket: t.id, body, parent, key: visitorKey(), website: (form.website && form.website.value) || '',
+          attachments: imgs.map((a) => ({ name: a.name, data: a.data })) }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok || !j.comment) throw new Error(j.error || 'Could not post your comment right now.');
       try { localStorage.setItem('grsms-fb-name', j.comment.author); } catch { /* storage blocked */ }
       saveTag(j.comment.tag);
+      (j.comment.files || []).forEach((f, i) => { if (imgs[i]) fileCache.set(f.id, imgs[i].data); });
       th.comments.push({ ...j.comment, createdAt: F.Timestamp.now() });
     }
+    catts.delete(ta.dataset.draft);
     if (!internal) t.commentCount = (t.commentCount || 0) + 1;
     drafts.delete(ta.dataset.draft);
     ui.reply = '';
@@ -406,7 +490,10 @@ async function saveEdit(form) {
   if (!c) return;
   if (body.length < 2) { err.textContent = 'Write something first.'; return; }
   try {
-    if (c.legacy) {
+    if (isMine(c)) {
+      await postFeedback({ action: 'edit-comment', ticket: t.id, comment: c.id, body });
+      Object.assign(c, { body, editedAt: F.Timestamp.now() });
+    } else if (c.legacy) {
       await F.updateDoc(F.doc(db, 'tickets', t.id), { adminNote: body, updatedAt: F.serverTimestamp() });
       t.adminNote = body;
     } else {
@@ -415,12 +502,22 @@ async function saveEdit(form) {
     }
     drafts.delete('edit:' + key); ui.edit = '';
     render();
-  } catch (e) { err.textContent = 'Could not save: ' + (e.code || e.message); }
+  } catch (e) { err.textContent = e.code ? 'Could not save: ' + e.code : e.message; }
 }
 
 async function deleteComment(key) {
   const { t, th, list, c, internal } = findComment(key);
   if (!c) return;
+  if (isMine(c) && !isAdmin) {
+    if (!confirm('Delete your comment? This cannot be undone.')) return;
+    try {
+      const j = await postFeedback({ action: 'delete-comment', ticket: t.id, comment: c.id });
+      if (j.removed) { th.comments = list.filter((x) => x !== c); t.commentCount = Math.max(0, (t.commentCount || 0) - 1); }
+      else Object.assign(c, { body: '', deleted: true, reactions: undefined });   // it has replies: keep the thread
+      render();
+    } catch (e) { alert(e.message); }
+    return;
+  }
   const replies = !internal && !c.legacy ? list.filter((r) => r.parent === c.id) : [];
   const what = internal ? 'this internal note' : replies.length ? `this comment and its ${replies.length} repl${replies.length > 1 ? 'ies' : 'y'}` : 'this comment';
   if (!confirm(`Delete ${what} permanently? This cannot be undone.`)) return;
@@ -432,6 +529,7 @@ async function deleteComment(key) {
       const gone = [c, ...replies];
       const b = F.writeBatch(db);
       gone.forEach((x) => b.delete(F.doc(db, ...(internal ? ['ticket_private', t.id, 'notes', x.id] : ['tickets', t.id, 'comments', x.id]))));
+      gone.forEach((x) => (x.files || []).forEach((f) => b.delete(F.doc(db, 'ticket_files', f.id))));
       if (!internal) b.update(F.doc(db, 'tickets', t.id), { commentCount: Math.max(0, (t.commentCount || 0) - gone.length), updatedAt: F.serverTimestamp() });
       await b.commit();
       const keep = list.filter((x) => !gone.includes(x));
@@ -456,10 +554,9 @@ function render() {
   open.forEach((id) => { if (!threads.has(id)) loadThread(id); });
   // fill in screenshots and admin details for expanded tickets
   listEl.querySelectorAll('img[data-src-file]').forEach(async (img) => {
-    const t = tickets.find((x) => (x.files || []).some((f) => f.id === img.dataset.srcFile));
-    const f = t && t.files.find((x) => x.id === img.dataset.srcFile);
-    if (!f) return;
-    const url = await fileData(f).catch(() => '');
+    const id = img.dataset.srcFile;
+    if (!/^[A-Za-z0-9_]+$/.test(id)) return;
+    const url = await fileData({ id }).catch(() => '');
     if (url) img.src = url; else img.closest('.fbt-file').classList.add('missing');
   });
   if (isAdmin) open.forEach((id) => { if (!privCache.has(id)) loadPriv(id); });
@@ -521,7 +618,42 @@ function wireUi() {
   document.addEventListener('click', (e) => { if (ui.picker && !e.target.closest('.fbc-rx-wrap')) { ui.picker = ''; render(); } });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ui.picker) { ui.picker = ''; render(); } });
 
+  listEl.addEventListener('change', (e) => {
+    const inp = e.target.closest('[data-file-in]');
+    if (inp) { addImages(inp.dataset.fileIn, [...inp.files]); inp.value = ''; }
+  });
+  listEl.addEventListener('paste', (e) => {
+    const ta = e.target.closest('.fbc-form textarea');
+    if (!ta || ta.form.dataset.internal) return;
+    const files = [...((e.clipboardData && e.clipboardData.files) || [])].filter((f) => f.type.startsWith('image/'));
+    if (!files.length) return;                     // plain text pastes as usual
+    e.preventDefault();
+    addImages(ta.dataset.draft, named(files));
+  });
+  const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  listEl.addEventListener('dragover', (e) => {
+    const f = e.target.closest('.fbc-form');
+    if (!f || f.dataset.internal || !hasFiles(e)) return;
+    e.preventDefault(); f.classList.add('over');
+  });
+  listEl.addEventListener('dragleave', (e) => { const f = e.target.closest('.fbc-form'); if (f && !f.contains(e.relatedTarget)) f.classList.remove('over'); });
+  listEl.addEventListener('drop', (e) => {
+    const f = e.target.closest('.fbc-form');
+    if (!f || f.dataset.internal || !hasFiles(e)) return;
+    e.preventDefault(); f.classList.remove('over');
+    addImages(f.querySelector('textarea').dataset.draft, named([...e.dataTransfer.files]));
+  });
+
   listEl.addEventListener('click', async (e) => {
+    const att = e.target.closest('[data-attach]');
+    if (att) { const inp = att.parentElement.querySelector('[data-file-in]'); if (inp) inp.click(); return; }
+    const rm = e.target.closest('[data-rm-att]');
+    if (rm) {
+      const [key, id] = rm.dataset.rmAtt.split('|');
+      catts.set(key, (catts.get(key) || []).filter((a) => a.id !== id));
+      render();
+      return;
+    }
     const rxBtn = e.target.closest('[data-rx]');
     if (rxBtn) { toggleReaction(rxBtn.dataset.rx); return; }
     const rxOpen = e.target.closest('[data-rx-open]');
@@ -545,7 +677,7 @@ function wireUi() {
       return;
     }
     const dc = e.target.closest('[data-del-c]');
-    if (dc && isAdmin) { deleteComment(dc.dataset.delC); return; }
+    if (dc) { deleteComment(dc.dataset.delC); return; }
     const tog = e.target.closest('[data-toggle]');
     if (tog) {
       const id = tog.dataset.toggle;
@@ -577,7 +709,7 @@ function wireUi() {
           F.getDocs(F.collection(db, 'ticket_private', t.id, 'notes')),
         ]);
         const b = F.writeBatch(db);
-        cs.forEach((d) => b.delete(d.ref));
+        cs.forEach((d) => { b.delete(d.ref); (d.get('files') || []).forEach((f) => b.delete(F.doc(db, 'ticket_files', f.id))); });
         ns.forEach((d) => b.delete(d.ref));
         b.delete(F.doc(db, 'tickets', t.id));
         b.delete(F.doc(db, 'ticket_private', t.id));
@@ -591,7 +723,7 @@ function wireUi() {
   listEl.addEventListener('submit', (e) => {
     const f = e.target;
     if (f.dataset.compose) { e.preventDefault(); postComment(f); }
-    else if (f.dataset.edit && isAdmin) { e.preventDefault(); saveEdit(f); }
+    else if (f.dataset.edit) { e.preventDefault(); saveEdit(f); }
     else if (f.dataset.admin) e.preventDefault();
   });
 

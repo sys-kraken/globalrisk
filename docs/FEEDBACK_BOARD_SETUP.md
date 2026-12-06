@@ -58,7 +58,7 @@ For local dev, put the same five variables in `.env.local`. Note that local dev 
 |--------------------|--------------|----------|
 | `tickets`          | everyone     | number, type, title, message, random name, reporter tag, status, comment count, file list |
 | `tickets/{id}/comments` | everyone | comments and one-level replies: body, author, kind (team or visitor), visitor tag, reactions (visitor tags per emoji) |
-| `ticket_files`     | everyone     | one screenshot per document, as a data URL |
+| `ticket_files`     | everyone     | one screenshot per document, as a data URL (reports and comments; up to 3 per comment) |
 | `ticket_private`   | admins       | email, page, screen size, browser, hashed IP |
 | `ticket_private/{id}/notes` | admins | internal notes |
 | `admins`           | that admin   | allow-list, keyed by email |

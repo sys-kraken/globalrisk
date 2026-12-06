@@ -6,8 +6,11 @@
  *                         attachments?: [{ name, data: 'data:image/webp;base64,…' }] }
  *        → { ok: true }                      stored
  *        → { ok: false, error, fallback }    storage not configured / rejected
- *   POST /api/feedback  { action: 'comment', ticket, body, parent?, key, website? }
+ *   POST /api/feedback  { action: 'comment', ticket, body, parent?, key, website?, attachments? }
  *        → { ok: true, comment }             a visitor's public comment or reply
+ *   POST /api/feedback  { action: 'edit-comment', ticket, comment, body, key }
+ *   POST /api/feedback  { action: 'delete-comment', ticket, comment, key }
+ *        → { ok: true, ... }                 only for the browser that wrote the comment
  *   POST /api/feedback  { action: 'react', ticket, comment, emoji, key }
  *        → { ok: true, reactions, tag }      adds the reaction, or removes it if already there
  *   GET  /api/feedback?key=<INGEST_SECRET>              → latest 200 entries (owner only)
@@ -99,7 +102,9 @@ async function comment(req, res, b) {
     return res.status(400).json({ ok: false, error: 'That ticket was not found.' });
   }
   const body = clip(b.body, MAX_COMMENT + 1);
-  if (body.length < 2) return res.status(400).json({ ok: false, error: 'Please write a comment first.' });
+  const atts = parseAttachments(b.attachments);
+  if (atts.error) return res.status(400).json({ ok: false, error: atts.error });
+  if (body.length < 2 && !atts.list.length) return res.status(400).json({ ok: false, error: 'Please write a comment or attach an image first.' });
   if (body.length > MAX_COMMENT) return res.status(400).json({ ok: false, error: 'Please keep comments under ' + MAX_COMMENT + ' characters.' });
   const tag = tagFor(b.key);
   if (!tag) return res.status(400).json({ ok: false, error: 'Your browser blocked the storage comments need. Please allow site data and try again.' });
@@ -107,12 +112,38 @@ async function comment(req, res, b) {
     if (await limited('wm:fb:crl:', req, COMMENTS_PER_HOUR)) {
       return res.status(429).json({ ok: false, error: 'That is a lot of comments. Please try again in an hour.' });
     }
-    const c = await fb.addComment(ticket, { body, parent, tag, name: fb.nameFor(tag) });
+    const files = atts.list.map((a) => ({ name: a.name, type: MIME[a.kind], data: 'data:' + MIME[a.kind] + ';base64,' + a.b64 }));
+    const c = await fb.addComment(ticket, { body, parent, tag, name: fb.nameFor(tag), files });
     if (!c) return res.status(404).json({ ok: false, error: 'That ticket or comment no longer exists.' });
     return res.status(200).json({ ok: true, comment: c });
   } catch (e) {
     console.error('feedback comment:', e.message);
     return res.status(500).json({ ok: false, error: 'Could not post your comment right now.' });
+  }
+}
+
+// a visitor editing or deleting their own comment (matched by the browser's key)
+async function ownComment(req, res, b) {
+  if (!fb.configured()) return res.status(503).json({ ok: false, error: 'Comments are not set up yet.' });
+  const ticket = String(b.ticket || ''), cid = String(b.comment || '');
+  if (!/^[A-Za-z0-9]{10,40}$/.test(ticket) || !/^[A-Za-z0-9]{10,40}$/.test(cid)) return res.status(400).json({ ok: false, error: 'That comment was not found.' });
+  const tag = tagFor(b.key);
+  if (!tag) return res.status(403).json({ ok: false, error: 'You can only change comments made in this browser.' });
+  let body = '';
+  if (b.action === 'edit-comment') {
+    body = clip(b.body, MAX_COMMENT + 1);
+    if (body.length < 2) return res.status(400).json({ ok: false, error: 'Please write a comment first.' });
+    if (body.length > MAX_COMMENT) return res.status(400).json({ ok: false, error: 'Please keep comments under ' + MAX_COMMENT + ' characters.' });
+  }
+  try {
+    if (await limited('wm:fb:crl:', req, COMMENTS_PER_HOUR)) return res.status(429).json({ ok: false, error: 'That is a lot of changes. Please try again in an hour.' });
+    const r = b.action === 'edit-comment' ? await fb.editOwnComment(ticket, cid, tag, body) : await fb.deleteOwnComment(ticket, cid, tag);
+    if (r === null) return res.status(404).json({ ok: false, error: 'That comment no longer exists.' });
+    if (r === false) return res.status(403).json({ ok: false, error: 'You can only change comments made in this browser.' });
+    return res.status(200).json({ ok: true, ...r });
+  } catch (e) {
+    console.error('feedback own comment:', e.message);
+    return res.status(500).json({ ok: false, error: 'Could not save that right now.' });
   }
 }
 
@@ -171,6 +202,7 @@ module.exports = async (req, res) => {
   const b = readBody(req);
   if (b.action === 'comment') return comment(req, res, b);
   if (b.action === 'react') return react(req, res, b);
+  if (b.action === 'edit-comment' || b.action === 'delete-comment') return ownComment(req, res, b);
   if (b.website) return res.status(200).json({ ok: true });            // honeypot
 
   const type = TYPES.has(b.type) ? b.type : 'feedback';

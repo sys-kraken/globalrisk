@@ -29,8 +29,10 @@ service cloud.firestore {
     // the signed-in admin. Visitors' comments come through /api/feedback.
     function newComment() {
       return isAdmin()
-        && request.resource.data.keys().hasOnly(['body', 'author', 'uid', 'createdAt', 'kind', 'parent'])
-        && validBody(request.resource.data)
+        && request.resource.data.keys().hasOnly(['body', 'author', 'uid', 'createdAt', 'kind', 'parent', 'files'])
+        && (validBody(request.resource.data) || (request.resource.data.files is list && request.resource.data.files.size() > 0))
+        && request.resource.data.body is string && request.resource.data.body.size() <= 4000
+        && (!('files' in request.resource.data) || (request.resource.data.files is list && request.resource.data.files.size() <= 3))
         && request.resource.data.kind == 'team'
         && (!('parent' in request.resource.data)
             || (request.resource.data.parent is string && request.resource.data.parent.size() <= 40))
@@ -67,7 +69,13 @@ service cloud.firestore {
 
     match /ticket_files/{id} {
       allow read: if true;
-      allow create, update: if false;
+      // an admin attaching an image to a team comment (visitors' go through /api/feedback)
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['ticket', 'name', 'type', 'data'])
+        && request.resource.data.type in ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+        && request.resource.data.name is string && request.resource.data.name.size() <= 120
+        && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+      allow update: if false;
       allow delete: if isAdmin();
     }
 
