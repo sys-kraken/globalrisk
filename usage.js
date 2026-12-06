@@ -12,6 +12,8 @@
 (function () {
   'use strict';
   if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;
+  // automated browsers (crawlers, previews, test tools) are not visitors
+  if (navigator.webdriver || /HeadlessChrome|Lighthouse|PhantomJS|Electron/i.test(navigator.userAgent)) return;
 
   const IDLE = 30 * 60 * 1000;      // stop counting after this long without input
   const NEW_VISIT = 30 * 60 * 1000; // a new visit after this long without activity

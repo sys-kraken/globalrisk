@@ -2767,7 +2767,7 @@ a.brand { text-decoration: none; color: inherit; }
 .adm-tr-v + .adm-tr-v { margin-top: 14px; }
 .adm-tr-h { font-size: 11.5px; color: var(--ink-faint); margin-bottom: 4px; }
 .adm-tr { list-style: none; margin: 0; padding: 0 0 0 12px; border-left: 2px solid var(--line-soft); max-height: 320px; overflow: auto; }
-.adm-tr li { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 5px 0; }
+.adm-tr li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 5px 0; }
 .adm-tr-t { color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 .adm-tr-p { min-width: 0; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .adm-tr-p b { font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
@@ -2789,7 +2789,7 @@ a.brand { text-decoration: none; color: inherit; }
 .adm-tip[hidden] { display: none; }
 /* collapsible left panel */
 .adm-layout { transition: grid-template-columns 0.18s ease; }
-.adm-side { position: sticky; }
+.adm-side { position: sticky; z-index: 20; background: #171717; }   /* solid: content scrolls under it */
 .adm-collapse { position: absolute; top: 12px; right: -12px; z-index: 2; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: #1a1a1a; color: var(--ink-dim); cursor: pointer; }
 .adm-collapse:hover { color: var(--ink); border-color: var(--ink-faint); }
 .adm-collapse svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.18s ease; }
@@ -2801,4 +2801,23 @@ a.brand { text-decoration: none; color: inherit; }
   .adm-collapse { display: none; }
   .adm-layout.collapsed { grid-template-columns: 1fr; }
   .adm-layout.collapsed .adm-nav-i span, .adm-layout.collapsed .adm-user { display: revert; }
+  .adm-side { top: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.55); }
 }
+
+/* admin: the page a refused visitor sees, and the security log */
+.adm-nope { max-width: 560px; margin: 24px auto; text-align: center; }
+.adm-nope-badge { font-size: 44px; line-height: 1; margin-bottom: 12px; animation: adm-siren 1.2s ease-in-out infinite; }
+@keyframes adm-siren { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+@media (prefers-reduced-motion: reduce) { .adm-nope-badge { animation: none; } }
+.adm-nope h2 { margin: 0 0 10px; font-size: 24px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
+.adm-nope p { margin: 0 0 12px; font-size: 14px; line-height: 1.65; color: var(--ink-dim); }
+.adm-nope p a { color: var(--ink); }
+.adm-nope-acts { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.adm-nope-acts .adm-btn { text-decoration: none; display: inline-flex; align-items: center; }
+.adm-reason { display: inline-block; padding: 1px 7px; border-radius: 4px; border: 1px solid var(--line); font-size: 11.5px; color: var(--ink-dim); }
+.adm-reason.r-not-admin { border-color: rgba(255,176,32,0.45); color: var(--amber); }
+.adm-reason.r-bad-token, .adm-reason.r-locked { border-color: rgba(255,77,94,0.45); color: #ff8a95; }
+.adm-you { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; border: 1px solid rgba(10,147,212,0.55); color: #7cc8ef; font-size: 10.5px; font-weight: 600; vertical-align: 1px; }
+.adm-vd-acts { display: flex; justify-content: flex-end; margin-top: 14px; }
+.adm-btn.ghost.danger:hover { color: #ff8a95; border-color: rgba(255,77,94,0.45); }
+.adm-tr-n { padding: 0 6px; border-radius: 4px; background: rgba(255,255,255,0.07); font-size: 11px; font-weight: 600; color: var(--ink-dim); font-variant-numeric: tabular-nums; }

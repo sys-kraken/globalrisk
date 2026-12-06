@@ -48,5 +48,6 @@ module.exports = async (req, res) => {
   res.statusCode = out.status;
   res.setHeader('Content-Type', out.type || 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', out.cache || 'public, s-maxage=300');
+  for (const [k, v] of Object.entries(out.headers || {})) res.setHeader(k, v);
   res.end(out.html);
 };
