@@ -1,5 +1,5 @@
 /*
- * GlobalRisk public feedback board (/feedback).
+ * GRSMS public feedback board (/feedback).
  * Reads tickets straight from Firestore; anyone can read. Admins sign in on
  * /admin with Google; if their email is on the admins/ allow-list they can change a
  * ticket's status, comment as the team, add internal notes, or delete it.
@@ -142,7 +142,7 @@ async function upgradeNote(id) {
   if (!isAdmin || !user || !t || !t.adminNote || !th || th === 'loading') return;
   try {
     const ref = F.doc(F.collection(db, 'tickets', id, 'comments'));
-    const data = { body: t.adminNote, author: 'GlobalRisk team', uid: user.uid, kind: 'team', createdAt: F.serverTimestamp() };
+    const data = { body: t.adminNote, author: 'GRSMS team', uid: user.uid, kind: 'team', createdAt: F.serverTimestamp() };
     const b = F.writeBatch(db);
     b.set(ref, data);
     b.update(F.doc(db, 'tickets', id), { adminNote: '', commentCount: F.increment(1), updatedAt: F.serverTimestamp() });
@@ -242,7 +242,7 @@ const ms = (ts) => (ts && ts.toMillis ? ts.toMillis() : 0);
 // every comment on a ticket, the old single "team reply" (adminNote) first
 function threadItems(t, th) {
   const items = [];
-  if (t.adminNote) items.push({ id: '_note', body: t.adminNote, author: 'GlobalRisk team', kind: 'team', legacy: true });
+  if (t.adminNote) items.push({ id: '_note', body: t.adminNote, author: 'GRSMS team', kind: 'team', legacy: true });
   th.comments.forEach((c) => items.push(c));
   th.notes.forEach((n) => items.push({ ...n, internal: true }));
   return items;
@@ -279,7 +279,7 @@ function commentHtml(t, c) {
   const badges = (c.internal ? '<span class="fbc-badge internal">Internal note</span>' : '')
     + (team && !c.internal ? '<span class="fbc-badge team">Team</span>' : '')
     + (!team && c.tag && c.tag === t.tag ? '<span class="fbc-badge">Reporter</span>' : '');
-  const name = team && !c.internal ? 'GlobalRisk team' : (c.author || 'Anonymous');
+  const name = team && !c.internal ? 'GRSMS team' : (c.author || 'Anonymous');
   const initials = team && !c.internal ? 'GR' : name.split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase();
   let h = `<div class="fbc-c${c.internal ? ' internal' : ''}${team ? ' team' : ''}" id="c-${esc(c.id)}">`
     + `<span class="fbc-av" aria-hidden="true">${esc(initials)}</span><div class="fbc-main">`
@@ -352,7 +352,7 @@ function composerHtml(t, parent) {
   const tabs = isAdmin && !parent
     ? `<div class="fbc-tabs" role="tablist">${[['public', 'Comment'], ['internal', 'Internal note']].map(([m, l]) => `<button type="button" role="tab" data-mode="${m}" data-t="${esc(t.id)}" aria-selected="${(m === 'internal') === internal}">${l}</button>`).join('')}</div>`
     : '';
-  const hint = isAdmin ? (internal ? 'Only admins can see internal notes.' : 'Posted publicly as GlobalRisk team.')
+  const hint = isAdmin ? (internal ? 'Only admins can see internal notes.' : 'Posted publicly as GRSMS team.')
     : (myName() ? `Comments are public. You post as <b>${esc(myName())}</b>.` : 'Comments are public and shown under a random name.');
   const ph = internal ? 'Add an internal note…' : parent ? 'Write a reply…' : 'Add a comment…';
   return `<form class="fbc-form${internal ? ' internal' : ''}" data-compose="${esc(t.id)}" data-parent="${esc(parent || '')}" data-internal="${internal ? 1 : ''}">`
@@ -445,7 +445,7 @@ async function postComment(form) {
   try {
     const th = threads.get(t.id);
     if (isAdmin) {
-      const data = { body, author: internal ? (user.displayName || user.email) : 'GlobalRisk team', uid: user.uid, kind: 'team', createdAt: F.serverTimestamp() };
+      const data = { body, author: internal ? (user.displayName || user.email) : 'GRSMS team', uid: user.uid, kind: 'team', createdAt: F.serverTimestamp() };
       if (parent) data.parent = parent;
       const ref = F.doc(F.collection(db, ...(internal ? ['ticket_private', t.id, 'notes'] : ['tickets', t.id, 'comments'])));
       const b = F.writeBatch(db);

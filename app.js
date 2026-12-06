@@ -6705,7 +6705,7 @@ else initMissing();
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) {
         const to = j.fallback || 'hello@globalrisk.site';
-        const mail = 'mailto:' + to + '?subject=' + encodeURIComponent('GlobalRisk ' + type) + '&body=' + encodeURIComponent(message);
+        const mail = 'mailto:' + to + '?subject=' + encodeURIComponent('GRSMS ' + type) + '&body=' + encodeURIComponent(message);
         showErr(escapeHtml(j.error || 'Could not send right now.')
           + (j.fallback || r.status >= 500 ? ` You can <a href="${mail}">email it to us instead</a>.` : ''));
         return;
