@@ -2639,9 +2639,11 @@ function drawSats() {
     const altF = 1 + Math.min(sat.pos.alt, 3000) / 6371;
     const px = offX + (GX + (p.x - GX) * altF) * s;
     const py = offY + (GY + (p.y - GY) * altF) * s;
-    const rad = sat.r * dpr;
-    if (sat.r >= 1.4) { ctx.beginPath(); ctx.arc(px, py, rad + 1.6 * dpr, 0, 6.283); ctx.fillStyle = sat.color + '30'; ctx.fill(); }
-    ctx.beginPath(); ctx.arc(px, py, rad, 0, 6.283); ctx.fillStyle = sat.color; ctx.fill();
+    // Space stations and GPS get a badge; the big constellations a bare
+    // satellite glyph, so 700 Starlinks don't bury the globe in discs.
+    const big = sat.r >= 1.4;
+    const spr = badgeSprite('satellite', sat.color, Math.round((big ? (sat.r >= 1.8 ? 20 : 15) : 11) * dpr), !big);
+    stampBadge(ctx, spr, px, py);
   }
 }
 function syncSatOrbits() {
@@ -2697,17 +2699,144 @@ const flightRamp = [];
 for (let i = 0; i < FLIGHT_RAMP_N; i++) flightRamp.push(flightRampColor((i / (FLIGHT_RAMP_N - 1)) * FLIGHT_RAMP_TOP));
 const flightBucket = (alt) => clamp(Math.round((Math.max(0, alt || 0) / FLIGHT_RAMP_TOP) * (FLIGHT_RAMP_N - 1)), 0, FLIGHT_RAMP_N - 1);
 const flightColor = (alt) => flightRamp[flightBucket(alt)];
-const flightDots = [];             // per-bucket [x,y,…], reused every frame
 // Military aircraft (adsb.lol's military list) are drawn in one colour that sits
-// outside the altitude ramp, a size up, so they read at a glance at any zoom.
+// outside the altitude ramp, as a delta-wing jet a size up, so they read at a
+// glance at any zoom.
 const FLIGHT_MIL_COLOR = '#ff4b4b';
-const flightMilDots = [];
 
-// Top-down airliner, nose at -y, spanning 22 units. Built once.
+// Top-down airliner, nose at -y, spanning 22 units: rounded nose, swept wings,
+// tailplane. Built once.
 let planePath = null;
 const planeGlyph = () => (planePath || (planePath = new Path2D(
-  'M0 -11 L1.8 -6.5 L1.8 -1.5 L11 3.6 L11 5.8 L1.8 3.9 L1.8 8.2 L4.6 10.4 L4.6 11.8 '
-  + 'L0 10.6 L-4.6 11.8 L-4.6 10.4 L-1.8 8.2 L-1.8 3.9 L-11 5.8 L-11 3.6 L-1.8 -1.5 L-1.8 -6.5 Z')));
+  'M0 -11.5 C0.95 -11.5 1.5 -10.4 1.5 -9 L1.5 -3.4 L10.4 1.7 C10.8 1.95 11 2.3 11 2.75 L11 4 '
+  + 'L1.5 1.3 L1.35 7.1 L4.1 9.2 L4.1 10.7 L0 9.75 L-4.1 10.7 L-4.1 9.2 L-1.35 7.1 L-1.5 1.3 '
+  + 'L-11 4 L-11 2.75 C-11 2.3 -10.8 1.95 -10.4 1.7 L-1.5 -3.4 L-1.5 -9 C-1.5 -10.4 -0.95 -11.5 0 -11.5 Z')));
+// Military: a delta-winged jet, so it reads differently by shape as well as colour.
+let jetPath = null;
+const jetGlyph = () => (jetPath || (jetPath = new Path2D(
+  'M0 -11.5 C0.7 -10.5 1.2 -8.5 1.3 -6 L1.6 -2.5 L9.5 4.6 L9.5 6.4 L1.7 4.6 L1.5 7.4 L4.4 9.8 '
+  + 'L4.4 11.3 L0 10.3 L-4.4 11.3 L-4.4 9.8 L-1.5 7.4 L-1.7 4.6 L-9.5 6.4 L-9.5 4.6 L-1.6 -2.5 '
+  + 'L-1.3 -6 C-1.2 -8.5 -0.7 -10.5 0 -11.5 Z')));
+
+// Pre-rendered map icons: each glyph is painted once per (shape, colour, size)
+// into a sprite atlas holding 24 headings (15° steps), with a dark outline, a
+// soft drop shadow and a top highlight. Drawing is then a plain untransformed
+// blit from the atlas: thousands a frame stay cheap even where canvas runs on
+// the CPU, where rotating each stamp would cost ~100 µs apiece. Shared with
+// vessels.js.
+const ICON_STEPS = 24;
+const iconSprites = new Map();
+function iconSprite(name, path, color, px, span, fixed) {
+  const key = name + '|' + color + '|' + px;
+  let c = iconSprites.get(key);
+  if (c) return c;
+  if (iconSprites.size > 400) iconSprites.clear();
+  const pad = Math.ceil(px * 0.25) + 2, cell = px + pad * 2, k = px / (span || 23);
+  const steps = fixed ? 1 : ICON_STEPS;
+  c = document.createElement('canvas');
+  c.width = cell * steps;
+  c.height = cell;
+  c.cell = cell;
+  c.half = cell / 2;
+  c.steps = steps;
+  iconSprites.set(key, c);
+  const x = c.getContext('2d');
+  x.lineJoin = 'round';
+  const g = x.createLinearGradient(0, -12, 0, 12);
+  g.addColorStop(0, 'rgba(255,255,255,0.38)');
+  g.addColorStop(0.55, 'rgba(255,255,255,0)');
+  const sh = Math.max(1, px * 0.07);
+  for (let i = 0; i < steps; i++) {
+    const a = (i * 360 / ICON_STEPS) * RAD;
+    // drop shadow: offset straight down on screen whatever the heading
+    x.setTransform(1, 0, 0, 1, cell * i + cell / 2, cell / 2 + sh);
+    x.rotate(a); x.scale(k, k);
+    x.fillStyle = 'rgba(0,0,0,0.42)';
+    x.fill(path, 'evenodd');
+    x.setTransform(1, 0, 0, 1, cell * i + cell / 2, cell / 2);
+    x.rotate(a); x.scale(k, k);
+    x.lineWidth = Math.max(1.1, px * 0.075) / k;   // outline keeps it legible on any basemap
+    x.strokeStyle = 'rgba(6,8,14,0.85)';
+    x.stroke(path);
+    x.fillStyle = color;
+    x.fill(path, 'evenodd');
+    x.fillStyle = g;
+    x.fill(path, 'evenodd');
+  }
+  return c;
+}
+// Blit a sprite centred on (x, y) at the nearest pre-rendered heading. Expects
+// an identity transform on ctx.
+function stampIcon(ctx, spr, x, y, deg) {
+  const i = spr.steps === 1 ? 0 : Math.round((((deg || 0) % 360) + 360) % 360 / (360 / ICON_STEPS)) % ICON_STEPS;
+  const cell = spr.cell;
+  ctx.drawImage(spr, i * cell, 0, cell, cell, Math.round(x - spr.half), Math.round(y - spr.half), cell, cell);
+}
+
+// Map badges: a coloured disc with a white pictogram, outlined and shadowed, so
+// every point layer reads as *what* it is (camera, radio mast, server, …) rather
+// than as an anonymous dot. Pictograms are 24-unit stroked paths ("fill" ones
+// are solid shapes). Rendered once per (icon, colour, size), then blitted.
+// Shared with infra-layers.js.
+const PICTO = {
+  video: 'M3 7.5h11.5v9H3z M14.5 10.6 21 7v10l-6.5-3.6',
+  camera: 'M3.5 8h3.4l1.6-2.3h7l1.6 2.3h3.4v11h-17z M14.6 13.4a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0',
+  radio: 'M12 12.5V21 M8.8 21h6.4 M13.4 11a1.4 1.4 0 1 1-2.8 0a1.4 1.4 0 1 1 2.8 0 M8.2 7.4a5.2 5.2 0 0 0 0 7.2 M15.8 7.4a5.2 5.2 0 0 1 0 7.2 M5.3 4.6a9.2 9.2 0 0 0 0 12.8 M18.7 4.6a9.2 9.2 0 0 1 0 12.8',
+  satellite: 'M11.2 4.8 8.2 1.8 1.8 8.2 4.8 11.2Z M22.2 15.8 19.2 12.8 12.8 19.2 15.8 22.2Z M12 9.2 14.8 12 12 14.8 9.2 12Z M7.6 7.6l1.9 1.9 M14.5 14.5l1.9 1.9',
+  server: 'M4.5 3.5h15v7h-15z M4.5 13.5h15v7h-15z M8 7h.01 M8 17h.01 M11.5 7H16 M11.5 17H16',
+  cloud: 'M7 18.5a4.2 4.2 0 1 1 .7-8.35A5.6 5.6 0 0 1 18.4 10a4.25 4.25 0 0 1-.9 8.5z',
+  building: 'M5 21V4.5L12.5 2v19 M12.5 8.5H19V21 M3 21h18 M8 7.5h1.5 M8 11.5h1.5 M8 15.5h1.5 M15.2 12.5h1.3 M15.2 16.5h1.3',
+  network: 'M12 6.5V11 M12 11 6.6 16.6 M12 11l5.4 5.6 M14.2 4.5a2.2 2.2 0 1 1-4.4 0a2.2 2.2 0 1 1 4.4 0 M7.4 18.6a2.2 2.2 0 1 1-4.4 0a2.2 2.2 0 1 1 4.4 0 M21 18.6a2.2 2.2 0 1 1-4.4 0a2.2 2.2 0 1 1 4.4 0',
+  anchor: 'M12 7.4V21 M8 11.5h8 M4.8 14a7.2 7.2 0 0 0 14.4 0 M14.2 5.2a2.2 2.2 0 1 1-4.4 0a2.2 2.2 0 1 1 4.4 0',
+  flame: 'M12 2.5c1.1 4.2 5 5.4 5 9.8a5 5 0 0 1-10 0c0-2 1-3.3 2.2-4.4.2 2 1.3 3 2.2 3.3-.2-3.3-1.6-5.4-1.4-8.7z',
+};
+const PICTO_FILL = { flame: true, cloud: false };
+const pictoPaths = new Map();
+const pictoPath = (name) => pictoPaths.get(name) || (pictoPaths.set(name, new Path2D(PICTO[name] || PICTO.camera)), pictoPaths.get(name));
+const badgeSprites = new Map();
+// `px` is the disc diameter in device pixels. `bare` draws the pictogram alone
+// (outlined in dark, filled with the colour), for dense layers like satellites.
+function badgeSprite(name, color, px, bare) {
+  const key = name + '|' + color + '|' + px + (bare ? '|b' : '');
+  let c = badgeSprites.get(key);
+  if (c) return c;
+  if (badgeSprites.size > 500) badgeSprites.clear();
+  const pad = Math.ceil(px * 0.12) + 2, size = px + pad * 2;
+  c = document.createElement('canvas');
+  c.width = c.height = size;
+  c.half = size / 2;
+  badgeSprites.set(key, c);
+  const x = c.getContext('2d'), r = px / 2, path = pictoPath(name);
+  x.translate(size / 2, size / 2);
+  x.lineCap = 'round';
+  x.lineJoin = 'round';
+  if (bare) {
+    const k = px / 24;
+    x.scale(k, k); x.translate(-12, -12);
+    x.lineWidth = 5.2; x.strokeStyle = 'rgba(6,8,14,0.85)'; x.stroke(path);
+    x.lineWidth = 2.6; x.strokeStyle = color; x.stroke(path);
+    if (PICTO_FILL[name]) { x.fillStyle = color; x.fill(path); }
+    return c;
+  }
+  x.beginPath(); x.arc(0, Math.max(1, px * 0.06), r, 0, 6.283);    // drop shadow
+  x.fillStyle = 'rgba(0,0,0,0.4)'; x.fill();
+  x.beginPath(); x.arc(0, 0, r - 0.5, 0, 6.283);
+  x.fillStyle = color; x.fill();
+  const hl = x.createLinearGradient(0, -r, 0, r * 0.4);
+  hl.addColorStop(0, 'rgba(255,255,255,0.35)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = hl; x.fill();
+  x.lineWidth = Math.max(1, px * 0.07); x.strokeStyle = 'rgba(6,8,14,0.85)'; x.stroke();
+  const k = (px * 0.6) / 24;
+  x.scale(k, k); x.translate(-12, -12);
+  x.strokeStyle = '#ffffff';
+  x.lineWidth = 2.3;
+  x.shadowColor = 'rgba(0,0,0,0.35)'; x.shadowBlur = 1.5;
+  if (PICTO_FILL[name]) { x.fillStyle = '#ffffff'; x.fill(path); } else x.stroke(path);
+  return c;
+}
+function stampBadge(ctx, spr, x, y) { ctx.drawImage(spr, Math.round(x - spr.half), Math.round(y - spr.half)); }
+// Badge diameter (CSS px) for the current zoom: bigger as you get closer.
+const badgePx = (small) => (globeTileZoom <= 3 ? (small ? 12 : 15) : globeTileZoom <= 6 ? (small ? 15 : 19) : (small ? 19 : 24));
 
 // Parked or taxiing: the feed reports these as "ground", which lands here as
 // zero altitude, and nothing on a stand exceeds a slow taxi.
@@ -2830,9 +2959,11 @@ function drawFlights(met) {
   const mPerPx = EARTH_R_M / Math.max(m.R, 1);
   const iconPx = clamp(FLIGHT_SPAN_M / mPerPx, 15, 130) * dpr;
   const gs = iconPx / 22;
-  const glyph = icons ? planeGlyph() : null;
   let labelled = 0, hotX = -1, hotY = -1;
-  if (!icons) { for (let i = 0; i < FLIGHT_RAMP_N; i++) { (flightDots[i] || (flightDots[i] = [])).length = 0; } flightMilDots.length = 0; }
+  // Zoomed out: small pre-rendered silhouettes turned to their track, a little
+  // larger as you zoom in, military a size up.
+  const dotPx = Math.round((globeTileZoom <= 2 ? 11 : globeTileZoom <= 3 ? 13 : globeTileZoom <= 5 ? 16 : 18) * dpr);
+  const milPx = Math.round(dotPx + 3 * dpr);
 
   // globeProject inlined: at world view this runs thousands of times a frame and
   // the returned object alone would dominate the cost.
@@ -2860,9 +2991,12 @@ function drawFlights(met) {
     const hot = sel || (flightHover && flightHover.id === f.id);
 
     if (!icons) {
-      if (hot) { hotX = x; hotY = y; }             // painted after the batches
-      else if (f.mil) flightMilDots.push(x, y);
-      else flightDots[flightBucket(f.alt)].push(x, y);
+      if (hot) { hotX = x; hotY = y; }
+      const parked = onGround(f);
+      if (parked) ctx.globalAlpha = 0.45;
+      stampIcon(ctx, f.mil ? iconSprite('jet', jetGlyph(), FLIGHT_MIL_COLOR, milPx)
+        : iconSprite('plane', planeGlyph(), flightRamp[flightBucket(f.alt)], dotPx), x, y, f.trk);
+      if (parked) ctx.globalAlpha = 1;
     } else {
       const col = f.mil ? FLIGHT_MIL_COLOR : flightColor(f.alt);
       const parked = onGround(f);
@@ -2870,6 +3004,7 @@ function drawFlights(met) {
       ctx.translate(x, y);
       ctx.rotate(f.trk * RAD);
       ctx.scale(gs, gs);
+      const glyph = f.mil ? jetGlyph() : planeGlyph();
       // Parked and taxiing aircraft are dimmed and cast no shadow — otherwise an
       // airliner sitting on a stand looks exactly like one in the cruise.
       ctx.globalAlpha = parked ? 0.45 : 1;
@@ -2911,36 +3046,18 @@ function drawFlights(met) {
     // Hit targets in CSS pixels, for hover and click-to-follow. Pooled: at world
     // view this runs a few thousand times a frame and would otherwise churn the GC.
     const h = flightHits[flightHitN] || (flightHits[flightHitN] = { f: null, x: 0, y: 0, r: 0 });
-    h.f = f; h.x = x / dpr; h.y = y / dpr; h.r = icons ? Math.max(7, iconPx / dpr * 0.5) : 4;
+    h.f = f; h.x = x / dpr; h.y = y / dpr; h.r = icons ? Math.max(7, iconPx / dpr * 0.5) : Math.max(5, dotPx / dpr * 0.55);
     flightHitN++;
   }
 
-  // One fill per altitude band instead of one per aircraft.
-  if (!icons) {
-    const r = 1.5 * dpr, d = r * 2;
-    for (let i = 0; i < FLIGHT_RAMP_N; i++) {
-      const b = flightDots[i];
-      if (!b || !b.length) continue;
-      ctx.fillStyle = flightRamp[i];
-      ctx.beginPath();
-      for (let k = 0; k < b.length; k += 2) ctx.rect(b[k] - r, b[k + 1] - r, d, d);
-      ctx.fill();
-    }
-    if (flightMilDots.length) {
-      const rm = 2.3 * dpr, dm = rm * 2;
-      ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.beginPath();
-      for (let k = 0; k < flightMilDots.length; k += 2) ctx.rect(flightMilDots[k] - rm - dpr, flightMilDots[k + 1] - rm - dpr, dm + 2 * dpr, dm + 2 * dpr);
-      ctx.fill();
-      ctx.fillStyle = FLIGHT_MIL_COLOR;
-      ctx.beginPath();
-      for (let k = 0; k < flightMilDots.length; k += 2) ctx.rect(flightMilDots[k] - rm, flightMilDots[k + 1] - rm, dm, dm);
-      ctx.fill();
-    }
-    if (hotX >= 0) {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(hotX - 2.6 * dpr, hotY - 2.6 * dpr, 5.2 * dpr, 5.2 * dpr);
-    }
+  // Hovered or followed aircraft: a ring, painted last so nothing covers it.
+  if (!icons && hotX >= 0) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.6 * dpr;
+    ctx.beginPath();
+    ctx.arc(hotX, hotY, dotPx * 0.75, 0, Math.PI * 2);
+    ctx.stroke();
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   setFlightNote();
@@ -3317,8 +3434,8 @@ function drawCams(met) {
   if (!camsOn || !cams.length) return;
 
   const s = m.s * dpr, offX = (cw - W * s) / 2, offY = (ch - H * s) / 2;
-  const icons = globeTileZoom >= CAM_ICON_Z;
-  const r = (icons ? 4.2 : 2.6) * dpr;
+  const px = Math.round(badgePx(cams.length > 400) * dpr);
+  const r = px / 2;
   const gl = state.globe, R = globeR();
   const cosp0 = Math.cos(gl.lat * RAD), sinp0 = Math.sin(gl.lat * RAD), lon0 = gl.lon;
 
@@ -3337,40 +3454,21 @@ function drawCams(met) {
     if (open) marks.push(x, y, c.stream ? 1 : 0);
     else (c.stream ? live : still).push(x, y);
     const h = camHits[camHitN] || (camHits[camHitN] = { c: null, x: 0, y: 0, r: 0 });
-    h.c = c; h.x = x / dpr; h.y = y / dpr; h.r = Math.max(6, r / dpr + 3);
+    h.c = c; h.x = x / dpr; h.y = y / dpr; h.r = Math.max(6, r / dpr + 2);
     camHitN++;
   }
-  const blob = (pts, rad) => {
+  // Video and stills are told apart by colour, pictogram and size: a red badge
+  // with a video camera streams, a pink one with a still camera is a snapshot.
+  const stillSpr = badgeSprite('camera', CAM_COLOR, px);
+  const liveSpr = badgeSprite('video', CAM_LIVE_COLOR, Math.round(px * 1.15));
+  for (let i = 0; i < still.length; i += 2) stampBadge(ctx, stillSpr, still[i], still[i + 1]);
+  for (let i = 0; i < live.length; i += 2) stampBadge(ctx, liveSpr, live[i], live[i + 1]);
+  for (let i = 0; i < marks.length; i += 3) {     // the open one, ringed in white and a size up
     ctx.beginPath();
-    for (let i = 0; i < pts.length; i += 2) { ctx.moveTo(pts[i] + rad, pts[i + 1]); ctx.arc(pts[i], pts[i + 1], rad, 0, 6.283); }
-  };
-  // Video and stills are told apart by colour and size — NOT by fading stills
-  // out. Dimming them to a third of an alpha made a 2px dot over dark ocean
-  // effectively invisible, which is why sparse regions looked empty.
-  const ring = () => {
-    ctx.strokeStyle = 'rgba(8,10,16,0.9)';   // dark outline, so dots read over bright imagery too
-    ctx.lineWidth = (icons ? 1.2 : 0.9) * dpr;
-    ctx.stroke();
-  };
-  blob(still, r);
-  ctx.fillStyle = CAM_COLOR;
-  ctx.globalAlpha = 0.9;
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  ring();
-  blob(live, r * 1.3);
-  ctx.fillStyle = CAM_LIVE_COLOR;
-  ctx.fill();
-  ring();
-  for (let i = 0; i < marks.length; i += 3) {     // the open one, highlighted
-    ctx.beginPath();
-    ctx.arc(marks[i], marks[i + 1], r + 3 * dpr, 0, 6.283);
+    ctx.arc(marks[i], marks[i + 1], r * 1.25 + 3 * dpr, 0, 6.283);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
-    ctx.beginPath();
-    ctx.arc(marks[i], marks[i + 1], r, 0, 6.283);
-    ctx.fillStyle = marks[i + 2] ? CAM_LIVE_COLOR : CAM_COLOR;
-    ctx.fill();
+    stampBadge(ctx, marks[i + 2] ? badgeSprite('video', CAM_LIVE_COLOR, Math.round(px * 1.25)) : badgeSprite('camera', CAM_COLOR, Math.round(px * 1.25)), marks[i], marks[i + 1]);
   }
   setCamNote();
 }
@@ -3594,7 +3692,7 @@ function drawRadio(met) {
   if (!radioOn || !radios.length) return;
 
   const s = m.s * dpr, offX = (cw - W * s) / 2, offY = (ch - H * s) / 2;
-  const r = (globeTileZoom >= 6 ? 4.8 : 3.4) * dpr;
+  const px = Math.round(badgePx(radios.length > 400) * dpr), r = px / 2;
   const gl = state.globe, R = globeR();
   const cosp0 = Math.cos(gl.lat * RAD), sinp0 = Math.sin(gl.lat * RAD), lon0 = gl.lon;
   const pts = [];
@@ -3609,21 +3707,14 @@ function drawRadio(met) {
     if (radioOpen && radioOpen.id === st.id) open = [x, y];
     else pts.push(x, y);
     const h = radioHits[radioHitN] || (radioHits[radioHitN] = { st: null, x: 0, y: 0, r: 0 });
-    h.st = st; h.x = x / dpr; h.y = y / dpr; h.r = Math.max(6, r / dpr + 3);
+    h.st = st; h.x = x / dpr; h.y = y / dpr; h.r = Math.max(6, r / dpr + 2);
     radioHitN++;
   }
-  ctx.beginPath();
-  for (let i = 0; i < pts.length; i += 2) { ctx.moveTo(pts[i] + r, pts[i + 1]); ctx.arc(pts[i], pts[i + 1], r, 0, 6.283); }
-  ctx.fillStyle = RADIO_COLOR;
-  ctx.globalAlpha = 0.9;
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = 'rgba(8,10,16,0.9)';
-  ctx.lineWidth = 0.9 * dpr;
-  ctx.stroke();
+  const spr = badgeSprite('radio', RADIO_COLOR, px);
+  for (let i = 0; i < pts.length; i += 2) stampBadge(ctx, spr, pts[i], pts[i + 1]);
   if (open) {                                     // the station you are listening to
-    ctx.beginPath(); ctx.arc(open[0], open[1], r + 3.5 * dpr, 0, 6.283); ctx.fillStyle = '#fff'; ctx.fill();
-    ctx.beginPath(); ctx.arc(open[0], open[1], r + 1 * dpr, 0, 6.283); ctx.fillStyle = RADIO_COLOR; ctx.fill();
+    ctx.beginPath(); ctx.arc(open[0], open[1], r * 1.25 + 3 * dpr, 0, 6.283); ctx.fillStyle = '#fff'; ctx.fill();
+    stampBadge(ctx, badgeSprite('radio', RADIO_COLOR, Math.round(px * 1.25)), open[0], open[1]);
   }
 }
 
@@ -4207,8 +4298,9 @@ function updateView() {
   for (const m of state.markerEls) {
     m.solid.setAttribute('r', (m.r * f).toFixed(2));
     if (m.ping) m.ping.setAttribute('r', (m.r * f).toFixed(2));
+    if (m.ico) m.ico.setAttribute('transform', markerIconTf(m.r * f));
   }
-  for (const m of state.fireEls) m.el.setAttribute('r', (m.r * f).toFixed(2));
+  for (const m of state.fireEls) m.ico.setAttribute('transform', fireIconTf(m.r * f));
   for (const l of state.labelEls) l.t.setAttribute('font-size', (l.base * f).toFixed(2));
   if (!state.globe.on) declutterLabels(state.labelEls.map((l) => ({ l, show: true, x: l.bx, y: l.by, size: l.base * f })));
 }
@@ -4584,10 +4676,21 @@ function markerClass(h) {
   return h.sev === 'extreme' ? 'mk-alert-red' : h.sev === 'high' ? 'mk-alert-orange' : 'mk-alert-green';
 }
 function markerRadius(h) {
-  if (h.layer === 'quakes') return clamp(2 + (h.mag || 2) * 1.15, 2.5, 12);
-  if (h.layer === 'alerts') return h.sev === 'extreme' ? 7 : h.sev === 'high' ? 5.5 : 4;
-  return 4.5;
+  if (h.layer === 'quakes') return clamp(3.5 + (h.mag || 2) * 1.1, 5.5, 13);
+  if (h.layer === 'alerts') return h.sev === 'extreme' ? 9 : h.sev === 'high' ? 7.5 : 6.5;
+  return 6.5;
 }
+// The hazard's pictogram (the same ICONS used in lists and cards), drawn white
+// inside its marker so a flood reads as a flood before you hover it.
+const iconInner = (name) => svgIcon(name).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+function markerIcon(h) {
+  const g = document.createElementNS(SVGNS, 'g');
+  g.setAttribute('class', 'mk-ico');
+  g.innerHTML = iconInner(h.icon || (h.layer === 'quakes' ? 'earthquake' : 'hazard'));
+  return g;
+}
+// Icon spans ~62% of the disc; it scales with the marker.
+const markerIconTf = (r) => 'scale(' + (r * 1.25 / 24).toFixed(4) + ') translate(-12 -12)';
 function renderMarkers() {
   const g = $('#markers');
   g.innerHTML = '';
@@ -4616,11 +4719,14 @@ function renderMarkers() {
     solid.setAttribute('r', (r * f).toFixed(2)); solid.setAttribute('stroke-width', '1.4');
     solid.setAttribute('vector-effect', 'non-scaling-stroke');
     grp.appendChild(solid);
+    const ico = markerIcon(h);
+    ico.setAttribute('transform', markerIconTf(r * f));
+    grp.appendChild(ico);
     grp.addEventListener('mousemove', (e) => { e.stopPropagation(); showTip(e, hazardTipHTML(h)); });
     grp.addEventListener('mouseleave', hideTip);
     grp.addEventListener('click', (e) => { e.stopPropagation(); hideTip(); openEventDetail(h, e); });
     g.appendChild(grp);
-    state.markerEls.push({ grp, solid, ping, r, lon: h.lon, lat: h.lat });
+    state.markerEls.push({ grp, solid, ping, ico, r, lon: h.lon, lat: h.lat });
   }
   $('#map-count').textContent = shown.length + ' events plotted';
   renderFires();   // keep the fire layer projected in sync with the markers
@@ -4651,6 +4757,8 @@ async function ensureFires(force) {
   } catch { state.fires = []; }
   firesLoading = false;
 }
+// A flame, its base on the fire's position, sized by radiative power.
+const fireIconTf = (r) => 'scale(' + (r / 10).toFixed(4) + ') translate(-12 -14)';
 function renderFires() {
   const g = $('#fires');
   if (!g) return;
@@ -4661,16 +4769,19 @@ function renderFires() {
   for (let i = 0; i < state.fires.length; i++) {
     const fire = state.fires[i];
     const pos = activeProject(fire.lon, fire.lat);
-    const r = clamp(1 + fire.frp / 45, 1, 3);
-    const c = document.createElementNS(SVGNS, 'circle');
+    const r = clamp(3 + fire.frp / 30, 3, 6);     // half-height of the flame
+    const c = document.createElementNS(SVGNS, 'g');
     c.setAttribute('class', 'fire-dot');
-    c.setAttribute('r', (r * f).toFixed(2));
-    c.setAttribute('fill', fireColor(fire.frp));
     c.setAttribute('transform', `translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)})`);
     c.dataset.i = i;
+    const ico = document.createElementNS(SVGNS, 'path');
+    ico.setAttribute('d', PICTO.flame);
+    ico.setAttribute('fill', fireColor(fire.frp));
+    ico.setAttribute('transform', fireIconTf(r * f));
+    c.appendChild(ico);
     if (!pos.vis) c.style.display = 'none';
     g.appendChild(c);
-    state.fireEls.push({ el: c, lon: fire.lon, lat: fire.lat, r });
+    state.fireEls.push({ el: c, ico, lon: fire.lon, lat: fire.lat, r });
   }
 }
 function updateGlobeFires() {

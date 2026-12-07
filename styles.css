@@ -786,12 +786,17 @@ a.brand { text-decoration: none; color: inherit; }
 
 .marker { cursor: pointer; }
 .marker circle { transition: opacity 0.2s; }
-.mk-quake { fill: rgba(255,180,32,0.16); stroke: var(--amber); }
-.mk-quake-big { fill: rgba(255,77,94,0.2); stroke: var(--red); }
-.mk-alert-red { fill: rgba(255,59,82,0.22); stroke: var(--sev-extreme); }
-.mk-alert-orange { fill: rgba(255,138,61,0.2); stroke: var(--sev-high); }
-.mk-alert-green { fill: rgba(53,208,127,0.16); stroke: var(--green); }
-.mk-event { fill: rgba(154,123,255,0.18); stroke: var(--violet); }
+/* Hazard markers are solid badges with a white pictogram (.mk-ico) inside. */
+.mk-quake { fill: rgba(232,152,20,0.88); stroke: rgba(8,10,16,0.85); }
+.mk-quake-big { fill: rgba(232,56,74,0.9); stroke: rgba(8,10,16,0.85); }
+.mk-alert-red { fill: rgba(232,40,64,0.9); stroke: rgba(8,10,16,0.85); }
+.mk-alert-orange { fill: rgba(236,116,40,0.9); stroke: rgba(8,10,16,0.85); }
+.mk-alert-green { fill: rgba(36,170,100,0.9); stroke: rgba(8,10,16,0.85); }
+.mk-event { fill: rgba(128,96,236,0.9); stroke: rgba(8,10,16,0.85); }
+.marker .mk-ico { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.marker .mk-ico circle[r="1"], .marker .mk-ico circle[r="1.4"] { fill: #fff; }
+.mk-quake .ping { stroke: var(--amber); } .mk-quake-big .ping { stroke: var(--red); } .mk-alert-red .ping { stroke: var(--sev-extreme); }
+.mk-alert-orange .ping { stroke: var(--sev-high); } .mk-alert-green .ping { stroke: var(--green); } .mk-event .ping { stroke: var(--violet); }
 .marker .ping {
   fill: none; stroke-width: 1.4; vector-effect: non-scaling-stroke;
   transform-box: fill-box; transform-origin: center;
@@ -868,7 +873,8 @@ a.brand { text-decoration: none; color: inherit; }
 .map-toolbar .grow { flex: 1; }
 
 /* FIRMS active-fire pixels */
-.fire-dot { pointer-events: auto; cursor: pointer; opacity: 0.92; }
+.fire-dot { pointer-events: auto; cursor: pointer; opacity: 0.95; }
+.fire-dot path { stroke: rgba(8,10,16,0.85); stroke-width: 1.6; paint-order: stroke; }
 .fire-dot:hover { opacity: 1; }
 .map-hint { font-family: var(--mono); font-size: 10px; color: var(--ink-faint); letter-spacing: 0.5px; }
 

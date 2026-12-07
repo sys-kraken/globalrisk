@@ -11,7 +11,6 @@
   const REFRESH_MS = 60 * 1000;      // AIS positions; the endpoint caches ~1 min
   const MIN_MS = 5000;               // floor between requests while panning
   const STALE_S = 30 * 60;           // don't dead-reckon a fix older than this
-  const ICON_Z = 8;                  // tile zoom where dots become hulls
   const LABEL_Z = 11;                // ...and where names appear
 
   // AIS ship-type code → category. Colour is identity; the tooltip always names it.
@@ -30,10 +29,16 @@
 
   let on = false, loading = false, ships = [], box = null, at = 0, note = '';
   let canvas = null, hits = [], hitN = 0, hover = null, lastDraw = 0, legend = null;
-  const dots = CATS.map(() => []);
 
-  let hullPath = null;               // top-down hull, bow at -y, 20 units long
-  const hull = () => (hullPath || (hullPath = new Path2D('M0 -10 L3.4 -3 L3.4 8 L2.4 10 L-2.4 10 L-3.4 8 L-3.4 -3 Z')));
+  // Top-down hull, bow at -y, 22 units long: curved bow, square stern, and a
+  // bridge block cut out near the stern so it reads as a ship, not an arrow.
+  let hullPath = null, mooredPath = null;
+  const hull = () => (hullPath || (hullPath = new Path2D(
+    'M0 -11 C2.6 -7.6 3.9 -4 3.9 0 L3.9 9.2 C3.9 10.3 3.2 11 2.1 11 L-2.1 11 C-3.2 11 -3.9 10.3 -3.9 9.2 L-3.9 0 C-3.9 -4 -2.6 -7.6 0 -11 Z '
+    + 'M-2.3 4.6 L-2.3 7.6 L2.3 7.6 L2.3 4.6 Z')));
+  // Moored or no heading: a round marker with a dot, so it can't be mistaken for a heading.
+  const moored = () => (mooredPath || (mooredPath = new Path2D(
+    'M0 -6 A6 6 0 1 1 0 6 A6 6 0 1 1 0 -6 Z M0 -2 A2 2 0 1 0 0 2 A2 2 0 1 0 0 -2 Z')));
 
   /* ---- fetching ---- */
   function boxStale(b) {
@@ -107,10 +112,10 @@
     const s = m.s * dpr, offX = (cw - W * s) / 2, offY = (ch - H * s) / 2;
     const gl = state.globe, R = globeR();
     const cosp0 = Math.cos(gl.lat * RAD), sinp0 = Math.sin(gl.lat * RAD), lon0 = gl.lon;
-    const icons = globeTileZoom >= ICON_Z, labels = globeTileZoom >= LABEL_Z;
-    const sz = (icons ? clamp(globeTileZoom - 6, 1, 4) * 4 : 0) * dpr, gs = sz / 20;
-    for (const d of dots) d.length = 0;
-    let labelled = 0;
+    const z = globeTileZoom, labels = z >= LABEL_Z;
+    const px = Math.round((z <= 3 ? 14 : z <= 5 ? 16 : z <= 7 ? 18 : Math.min(32, 19 + (z - 8) * 3)) * dpr);
+    const mpx = Math.round(px * 0.55);
+    let labelled = 0, hotX = -1, hotY = -1;
     ctx.font = (10 * dpr) + 'px ui-monospace, SFMono-Regular, Menlo, monospace';
 
     for (const v of ships) {
@@ -121,48 +126,31 @@
       const x = offX + (GX + R * cosp * Math.sin(lam)) * s;
       const y = offY + (GY - R * (cosp0 * sinp - sinp0 * cosp * cosl)) * s;
       if (x < -30 || y < -30 || x > cw + 30 || y > ch + 30) continue;
-      const hot = hover && hover.id === v.id;
       const col = CATS[v.cat].color;
-      if (!icons) dots[v.cat].push(x, y);
-      else {
-        const dir = v.hdg != null ? v.hdg : v.cog;
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.translate(x, y);
-        ctx.fillStyle = col;
-        if (dir == null || v.sog < 0.5) {         // moored / no heading: a dot, not a pointer
-          ctx.beginPath(); ctx.arc(0, 0, sz * 0.22, 0, Math.PI * 2); ctx.fill();
-        } else {
-          ctx.rotate(dir * RAD); ctx.scale(gs, gs); ctx.fill(hull());
-        }
-        if (hot) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4 * dpr; ctx.beginPath(); ctx.arc(x, y, sz * 0.6, 0, Math.PI * 2); ctx.stroke(); }
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        if (labels && v.name && (labelled < 40 || hot)) {
-          labelled++;
-          const tw = ctx.measureText(v.name).width;
-          ctx.fillStyle = 'rgba(8,10,16,0.75)';
-          ctx.fillRect(x + sz * 0.6, y - 7 * dpr, tw + 8 * dpr, 14 * dpr);
-          ctx.fillStyle = 'rgba(223,234,255,0.9)';
-          ctx.fillText(v.name, x + sz * 0.6 + 4 * dpr, y + 3.5 * dpr);
-        }
+      const dir = v.hdg != null ? v.hdg : v.cog;
+      if (dir == null || v.sog < 0.5) stampIcon(ctx, iconSprite('moored', moored(), col, mpx, 13, true), x, y, 0);
+      else stampIcon(ctx, iconSprite('hull', hull(), col, px, 23), x, y, dir);
+      if (hover && hover.id === v.id) { hotX = x; hotY = y; }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (labels && v.name && (labelled < 40 || (hover && hover.id === v.id))) {
+        labelled++;
+        const tw = ctx.measureText(v.name).width, lx = x + px * 0.45;
+        ctx.fillStyle = 'rgba(8,10,16,0.75)';
+        ctx.fillRect(lx, y - 7 * dpr, tw + 8 * dpr, 14 * dpr);
+        ctx.fillStyle = 'rgba(223,234,255,0.9)';
+        ctx.fillText(v.name, lx + 4 * dpr, y + 3.5 * dpr);
       }
       const h = hits[hitN] || (hits[hitN] = { v: null, x: 0, y: 0, r: 0 });
-      h.v = v; h.x = x / dpr; h.y = y / dpr; h.r = icons ? Math.max(6, sz / dpr * 0.6) : 4;
+      h.v = v; h.x = x / dpr; h.y = y / dpr; h.r = Math.max(5, px / dpr * 0.5);
       hitN++;
     }
-    if (!icons) {
-      const r = 1.4 * dpr, d = r * 2;
-      CATS.forEach((c, i) => {
-        const b = dots[i];
-        if (!b.length) return;
-        ctx.fillStyle = c.color;
-        ctx.beginPath();
-        for (let k = 0; k < b.length; k += 2) { ctx.moveTo(b[k] + r, b[k + 1]); ctx.arc(b[k], b[k + 1], r, 0, Math.PI * 2); }
-        ctx.fill();
-      });
-      if (hover) {
-        const h = hits.slice(0, hitN).find((q) => q.v === hover);
-        if (h) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4 * dpr; ctx.beginPath(); ctx.arc(h.x * dpr, h.y * dpr, 4 * dpr, 0, Math.PI * 2); ctx.stroke(); }
-      }
+    if (hotX >= 0) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1.5 * dpr;
+      ctx.beginPath();
+      ctx.arc(hotX, hotY, px * 0.62, 0, Math.PI * 2);
+      ctx.stroke();
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }

@@ -333,21 +333,19 @@
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
-      if (zoomed) dots(ctx, P, dpr, remote.cab.landings.map((l) => ({ lon: l[0], lat: l[1], name: l[2], kind: 'land' })), 3, '#e8fbff', 'land');
+      if (zoomed) dots(ctx, P, dpr, remote.cab.landings.map((l) => ({ lon: l[0], lat: l[1], name: l[2], kind: 'land' })), () => 0.8, '#2bb6d6', 'land', 'anchor');
     }
     if (LAYERS.ix.on && remote.ix) {
       const pts = remote.ix.exchanges.map((x) => ({ id: x[0], lat: x[1], lon: x[2], name: x[3], city: x[4], cc: x[5], nets: x[6] }));
-      dots(ctx, P, dpr, pts, (p) => 3 + Math.min(5, Math.sqrt(p.nets) / 4.5), LAYERS.ix.color, 'ix');
+      dots(ctx, P, dpr, pts, (p) => 0.85 + Math.min(0.5, Math.sqrt(p.nets) / 40), LAYERS.ix.color, 'ix', 'network');
     }
     if (LAYERS.dc.on && remote.dc) {
       const pts = remote.dc.pts || (remote.dc.pts = remote.dc.facilities.map((f) => ({ id: f[0], lat: f[1], lon: f[2], name: f[3], org: f[4], city: f[5], cc: f[6], nets: f[7] })));
-      ctx.globalAlpha = 0.85;
-      dots(ctx, P, dpr, pts, (p) => 1.8 + Math.min(3.5, Math.sqrt(p.nets) / 7), '#9f7cf0', 'fac');
-      ctx.globalAlpha = 1;
+      dots(ctx, P, dpr, pts, (p) => 0.7 + Math.min(0.35, Math.sqrt(p.nets) / 60), '#8b6cf0', 'fac', 'server', true);
     }
     if (LAYERS.dc.on) {
       const pts = DATACENTERS.map((d) => ({ metro: d[0], lat: d[1], lon: d[2], regions: d[3] }));
-      squares(ctx, P, dpr, pts, (p) => 4.5 + p.regions.length * 1.1, LAYERS.dc.color, 'dc');
+      squares(ctx, P, dpr, pts, (p) => 1 + Math.min(0.5, p.regions.length * 0.08), LAYERS.dc.color, 'dc');
     }
     if (LAYERS.out.on && remote.out && remote.out.pts) {
       // size and strength by confidence; a hollow centre means the disruption has ended
@@ -503,38 +501,29 @@
       + '<br>' + esc(b.category) + ' ' + esc(b.name) + ' · PAGASA bulletin no. ' + esc(b.number) + ', ' + esc(phTime(b.issued)) + '</div>';
   }
 
-  function dots(ctx, P, dpr, pts, rad, color, kind) {
-    ctx.beginPath();
-    const list = [];
+  // Pictogram badges (badgeSprite in app.js). `scale` is a multiple of the
+  // zoom-dependent badge size; sizes are quantised so the sprite cache stays small.
+  function dots(ctx, P, dpr, pts, scale, color, kind, icon, small) {
+    const base = badgePx(small);
     for (const d of pts) {
       const p = P(d.lon, d.lat);
       if (!p) continue;
-      const r = (typeof rad === 'function' ? rad(d) : rad) * dpr;
-      ctx.moveTo(p[0] + r, p[1]); ctx.arc(p[0], p[1], r, 0, 6.283);
-      list.push({ kind, d, x: p[0] / dpr, y: p[1] / dpr, r: Math.max(5, r / dpr + 2) });
+      const px = Math.round(base * scale(d) * dpr / 2) * 2;
+      stampBadge(ctx, badgeSprite(icon, color, px), p[0], p[1]);
+      hits.push({ kind, d, x: p[0] / dpr, y: p[1] / dpr, r: Math.max(5, px / dpr / 2 + 1) });
     }
-    ctx.fillStyle = color; ctx.globalAlpha = 0.9; ctx.fill(); ctx.globalAlpha = 1;
-    ctx.lineWidth = 0.8 * dpr; ctx.strokeStyle = 'rgba(6,8,12,0.9)'; ctx.stroke();
-    hits.push(...list);
   }
-  function squares(ctx, P, dpr, pts, size, color, kind) {
-    for (const d of pts) {
-      const p = P(d.lon, d.lat);
-      if (!p) continue;
-      const s = size(d) * dpr;
-      ctx.fillStyle = color; ctx.fillRect(p[0] - s, p[1] - s, s * 2, s * 2);
-      ctx.lineWidth = 1 * dpr; ctx.strokeStyle = 'rgba(6,8,12,0.95)'; ctx.strokeRect(p[0] - s, p[1] - s, s * 2, s * 2);
-      hits.push({ kind, d, x: p[0] / dpr, y: p[1] / dpr, r: s / dpr + 3 });
-    }
+  // Cloud regions: a cloud badge, a size up from the colocation servers.
+  function squares(ctx, P, dpr, pts, scale, color, kind) {
+    dots(ctx, P, dpr, pts, scale, color, kind, 'cloud');
   }
   function diamonds(ctx, P, dpr, pts, size, color, kind, labels) {
     ctx.font = (600 * 1) + ' ' + (10.5 * dpr) + 'px Inter, system-ui, sans-serif';
     for (const d of pts) {
       const p = P(d.lon, d.lat);
       if (!p) continue;
-      const s = size * dpr;
-      ctx.beginPath(); ctx.moveTo(p[0], p[1] - s); ctx.lineTo(p[0] + s, p[1]); ctx.lineTo(p[0], p[1] + s); ctx.lineTo(p[0] - s, p[1]); ctx.closePath();
-      ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 1.4 * dpr; ctx.strokeStyle = 'rgba(6,8,12,0.95)'; ctx.stroke();
+      const px = Math.round(badgePx() * 1.1 * dpr / 2) * 2, s = px / 2;   // building badge
+      stampBadge(ctx, badgeSprite('building', color, px), p[0], p[1]);
       if (labels) {
         ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(d.name, p[0] + s + 4 * dpr, p[1] + 3.5 * dpr);
         ctx.fillStyle = '#fff'; ctx.fillText(d.name, p[0] + s + 4 * dpr, p[1] + 3.5 * dpr);
