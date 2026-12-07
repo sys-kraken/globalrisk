@@ -180,11 +180,29 @@ async function postFeedback(body) {
 const saveTag = (t) => { if (t) try { localStorage.setItem('grsms-fb-tag', t); } catch { /* storage blocked */ } };
 
 /* ---- rendering -------------------------------------------------------- */
-function visible() {
+const statusOf = (t) => (STATUS[t.status] ? t.status : 'open');
+// tickets matching the type tab and search, before the status tab
+function matching() {
   const q = filt.q.trim().toLowerCase();
   return tickets.filter((t) => (!filt.type || t.type === filt.type)
-    && (!filt.status || t.status === filt.status)
     && (!q || (t.title + ' ' + t.message + ' ' + t.name + ' #' + t.num).toLowerCase().includes(q)));
+}
+function visible() {
+  return matching().filter((t) => !filt.status || statusOf(t) === filt.status);
+}
+
+// a status tab for each status that has tickets (under the current type and search)
+function renderStatusTabs() {
+  const el = $('#fbb-stabs');
+  if (!el) return;
+  const n = {}, base = matching();
+  base.forEach((t) => { n[statusOf(t)] = (n[statusOf(t)] || 0) + 1; });
+  if (filt.status && !n[filt.status]) filt.status = '';      // its last ticket moved on
+  const keys = STATUS_ORDER.filter((k) => n[k]);
+  el.hidden = !tickets.length;
+  const tab = (k, label, count) => `<button type="button" role="tab" data-status="${k}" class="${filt.status === k ? 'on' : ''}" aria-selected="${filt.status === k}">`
+    + (k ? `<span class="fbt-dot st-${k}"></span>` : '') + `${esc(label)}<span class="n">${count}</span></button>`;
+  el.innerHTML = tab('', 'All', base.length) + keys.map((k) => tab(k, STATUS[k], n[k])).join('');
 }
 
 function renderStats() {
@@ -542,17 +560,13 @@ async function deleteComment(key) {
 
 function render() {
   renderStats();
+  renderStatusTabs();
   const list = visible();
   if (!tickets.length) { listEl.innerHTML = '<div class="fbb-empty">No feedback yet.</div>'; return; }
   // re-rendering replaces the comment boxes: keep the one being typed in focused
   const a = document.activeElement;
   const focus = a && a.dataset && a.dataset.draft && listEl.contains(a) ? { key: a.dataset.draft, s: a.selectionStart, e: a.selectionEnd } : null;
-  // one section per status, active work first
-  const groups = STATUS_ORDER.map((k) => [k, list.filter((t) => (STATUS[t.status] ? t.status : 'open') === k)]).filter(([, g]) => g.length);
-  listEl.innerHTML = list.length
-    ? groups.map(([k, g]) => `<section class="fbb-group" aria-label="${esc(STATUS[k])}"><h2 class="fbb-group-h"><span class="fbt-dot st-${k}"></span>${esc(STATUS[k])}<span class="fbb-group-n">${g.length}</span></h2>`
-      + `<div class="fbb-group-list">${g.map(ticketHtml).join('')}</div></section>`).join('')
-    : '<div class="fbb-empty">No tickets match these filters.</div>';
+  listEl.innerHTML = list.length ? list.map(ticketHtml).join('') : '<div class="fbb-empty">No tickets match these filters.</div>';
   if (focus) {
     const el = [...listEl.querySelectorAll('[data-draft]')].find((x) => x.dataset.draft === focus.key);
     if (el) { el.focus(); try { el.setSelectionRange(focus.s, focus.e); } catch { /* ignore */ } }
@@ -596,7 +610,10 @@ function wireUi() {
     document.querySelectorAll('.fbb-tabs button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); });
     filt.type = b.dataset.type; render();
   }));
-  $('#fbb-status').addEventListener('change', (e) => { filt.status = e.target.value; render(); });
+  $('#fbb-stabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-status]');
+    if (b && b.dataset.status !== filt.status) { filt.status = b.dataset.status; render(); }
+  });
   let qT; $('#fbb-q').addEventListener('input', (e) => { clearTimeout(qT); qT = setTimeout(() => { filt.q = e.target.value; render(); }, 150); });
   moreBtn.addEventListener('click', () => { moreBtn.disabled = true; loadPage().finally(() => { moreBtn.disabled = false; }); });
   window.addEventListener('hashchange', openFromHash);
