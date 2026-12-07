@@ -96,6 +96,15 @@ async function getJson(url, ms) {
   return r.json();
 }
 
+async function getText(url, ms) {
+  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(ms || 7000) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.text();
+}
+
+// The site is served over https; an http:// image would be blocked as mixed content.
+const https = (u) => String(u).trim().replace(/^http:\/\//i, 'https://');
+
 /* ---- one entry per authority ------------------------------------------ */
 const SOURCES = [
   {
@@ -204,6 +213,96 @@ const SOURCES = [
         .filter((c) => c.location && c.image)
         .map((c) => [num(c.location.latitude), num(c.location.longitude), 'Camera ' + c.camera_id, c.image]);
     },
+  },
+  {
+    // NLOD 2.0 — attribution required.
+    name: 'Statens vegvesen', region: 'Norway', url: 'https://www.vegvesen.no',
+    load: () => part('norway', async () => {
+      const fc = await getJson('https://ogckart-sn1.atlas.vegvesen.no/ogc/features/v1/collections/datex_3_1:CctvSimple/items?f=application/geo%2Bjson&limit=5000', 15000);
+      const out = [];
+      for (const f of fc.features || []) {
+        const g = f.geometry && f.geometry.coordinates;
+        const p = f.properties || {};
+        if (!g || !p.stillImageUrl) continue;
+        out.push([num(g[1]), num(g[0]), p.description || p.roadNumber || 'Norway camera', https(p.stillImageUrl)]);
+      }
+      return out;
+    }),
+  },
+  {
+    name: 'WSDOT', region: 'Washington, USA', url: 'https://wsdot.wa.gov',
+    load: () => part('wsdot', async () => {
+      const j = await getJson('https://data.wsdot.wa.gov/travelcenter/Cameras.json', 15000);
+      const out = [];
+      for (const f of j.features || []) {
+        const a = f.attributes || {}, g = f.geometry || {};
+        if (!a.ImageURL || g.x == null || g.y == null) continue;
+        // Esri JSON in Web Mercator (EPSG:3857).
+        const lon = g.x / 6378137 * 180 / Math.PI;
+        const lat = (2 * Math.atan(Math.exp(g.y / 6378137)) - Math.PI / 2) * 180 / Math.PI;
+        out.push([r5(lat), r5(lon), a.CameraTitle || 'WSDOT camera', https(a.ImageURL)]);
+      }
+      return out;
+    }),
+  },
+  {
+    // Open Government Licence – Toronto.
+    name: 'City of Toronto', region: 'Toronto, Canada', url: 'https://open.toronto.ca',
+    load: () => part('toronto', async () => {
+      const text = await getText('https://opendata.toronto.ca/transportation/tmc/rescucameraimages/Data/tmcearthcameras.json', 12000);
+      const j = JSON.parse(text.slice(text.indexOf('(') + 1, text.lastIndexOf(')')));   // JSONP
+      const out = [];
+      for (const c of j.Data || []) {
+        const lat = num(c.Latitude), lon = num(c.Longitude);
+        if (lat == null || lon == null || !c.Number) continue;
+        out.push([lat, lon, c.Name || 'Toronto camera',
+          'https://opendata.toronto.ca/transportation/tmc/rescucameraimages/CameraImages/loc' + c.Number + '.jpg']);
+      }
+      return out;
+    }),
+  },
+  {
+    // Open Government Licence – City of Calgary.
+    name: 'City of Calgary', region: 'Calgary, Canada', url: 'https://data.calgary.ca',
+    load: () => part('calgary', async () => {
+      const list = await getJson('https://data.calgary.ca/resource/k7p9-kppz.json?$limit=1000', 12000);
+      const out = [];
+      for (const c of list) {
+        const g = c.point && c.point.coordinates;
+        const img = c.camera_url && c.camera_url.url;
+        if (!g || !img) continue;
+        out.push([num(g[1]), num(g[0]), c.camera_location || 'Calgary camera', https(img)]);
+      }
+      return out;
+    }),
+  },
+  {
+    // CC BY 4.0 — Icelandic Road and Coastal Administration.
+    name: 'Vegagerðin', region: 'Iceland', url: 'https://www.vegagerdin.is',
+    load: () => part('iceland', async () => {
+      const list = await getJson('https://gagnaveita.vegagerdin.is/api/vefmyndavelar2014_1', 12000);
+      const out = [];
+      for (const c of list) {
+        const lat = num(c.Breidd), lon = num(c.Lengd);
+        if (lat == null || lon == null || !c.Slod) continue;
+        out.push([lat, lon, c.Skyring || c.Myndavel || 'Iceland camera', https(c.Slod)]);
+      }
+      return out;
+    }),
+  },
+  {
+    // Live HLS only — DelDOT publishes no stills.
+    name: 'DelDOT', region: 'Delaware, USA', url: 'https://deldot.gov',
+    load: () => part('deldot', async () => {
+      const j = await getJson('https://tmc.deldot.gov/json/videocamera.json', 12000);
+      const out = [];
+      for (const c of j.videoCameras || []) {
+        const lat = num(c.lat), lon = num(c.lon), hls = c.urls && c.urls.m3u8s;
+        if (lat == null || lon == null || !hls || c.enabled === false || (c.status && c.status !== 'Active')) continue;
+        out.push([lat, lon, c.title || 'DelDOT camera', '', hls]);
+      }
+      return out;
+    }),
   },
 ];
 

@@ -184,7 +184,7 @@ scripts/            Logo generation and footer sync (npm run footer)
 | El Niño | [NOAA CPC](https://www.cpc.ncep.noaa.gov), [NASA Earthdata](https://earthdata.nasa.gov) |
 | News | [Google News](https://news.google.com) |
 | Flights | [adsb.fi](https://adsb.fi), [adsb.lol](https://adsb.lol), [OpenSky](https://opensky-network.org), routes from [adsbdb](https://www.adsbdb.com) |
-| Traffic cameras | Caltrans, DriveBC, Hong Kong Transport Department, Ontario 511, Fintraffic, LTA Singapore, optional Windy and US 511 |
+| Traffic cameras | Caltrans, DriveBC, Hong Kong Transport Department, Ontario 511, Fintraffic, LTA Singapore, WSDOT, Statens vegvesen (Norway), Vegagerðin (Iceland), DelDOT, City of Toronto, City of Calgary, optional Windy and US 511 |
 | Satellites | [CelesTrak](https://celestrak.org) |
 | Radio | [Radio Browser](https://www.radio-browser.info) |
 | Internet outages | [IODA, Georgia Tech](https://ioda.inetintel.cc.gatech.edu) |

@@ -56,6 +56,17 @@ that need individual registration. `/api/webcams` merges the authorities that pu
 | [Ontario 511](https://511on.ca) | Ontario, Canada | ~950 |
 | [Fintraffic](https://www.digitraffic.fi) | Finland | ~810 |
 | [LTA](https://data.gov.sg) | Singapore | live subset |
+| [WSDOT](https://wsdot.wa.gov) | Washington, USA | ~1 710 |
+| [Statens vegvesen](https://www.vegvesen.no) | Norway (NLOD 2.0) | ~920 |
+| [Vegagerðin](https://www.vegagerdin.is) | Iceland (CC BY 4.0) | ~500 |
+| [DelDOT](https://deldot.gov) | Delaware, USA — live HLS video, no stills | ~370 |
+| [City of Toronto](https://open.toronto.ca) | Toronto, Canada (OGL – Toronto) | ~340 |
+| [City of Calgary](https://data.calgary.ca) | Calgary, Canada (OGL – Calgary) | ~220 |
+
+Contains information licensed under the Norwegian Licence for Open Government Data (NLOD) 2.0,
+made available by Statens vegvesen; the Open Government Licence – Toronto; and the Open
+Government Licence – City of Calgary. Icelandic camera data © Vegagerðin (Icelandic Road and
+Coastal Administration), CC BY 4.0.
 
 ### Coverage outside the road authorities — Windy (optional key)
 
