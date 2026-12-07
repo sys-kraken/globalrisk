@@ -45,7 +45,7 @@
   try { const r = new URL(document.referrer); if (r.origin !== location.origin) ref = r.origin + r.pathname; } catch (e) { /* none */ }
   let tz = '';
   try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* none */ }
-  const hello = { id, s: 0, h: 1, n: newVisit ? 1 : 0, p: location.pathname, ti: document.title.slice(0, 120), r: ref, l: navigator.language || '', sc: screen.width + 'x' + screen.height, tz };
+  const hello = { id, s: 0, h: 1, e: 1, n: newVisit ? 1 : 0, p: location.pathname, ti: document.title.slice(0, 120), r: ref, l: navigator.language || '', sc: screen.width + 'x' + screen.height, tz };
   // Count the page only once a person shows up: the mouse moves, a click, key,
   // scroll or touch, or the page stays in view for a while. Scripted visitors
   // (uptime checks, scrapers) load the page and leave without any of that.

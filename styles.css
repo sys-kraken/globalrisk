@@ -2750,6 +2750,13 @@ a.brand { text-decoration: none; color: inherit; }
 .adm-search:focus { outline: none; border-color: var(--ink-faint); }
 .adm-vcard .adm-card-h { margin-bottom: 12px; }
 .adm-vcard .adm-card-h h3 { margin: 0; }
+.adm-vtabs { display: flex; gap: 22px; margin: -2px 0 16px; border-bottom: 1px solid var(--line); }
+.adm-vtab { position: relative; padding: 0 0 10px; border: 0; background: none; color: var(--ink-faint); font: 550 13.5px system-ui, sans-serif; cursor: pointer; }
+.adm-vtab span { margin-left: 4px; font-weight: 450; font-variant-numeric: tabular-nums; color: var(--ink-faint); }
+.adm-vtab:hover { color: var(--ink-dim); }
+.adm-vtab.on { color: var(--ink); }
+.adm-vtab.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--ink); }
+.adm-vtab:focus-visible { outline: 1px solid var(--ink-faint); outline-offset: 3px; border-radius: 4px; }
 .adm-tscroll { overflow-x: auto; margin: 0 -20px; padding: 0 20px; }
 .adm-vt { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .adm-vt th { padding: 8px 10px; text-align: left; font-weight: 500; color: var(--ink-faint); border-bottom: 1px solid var(--line); white-space: nowrap; }

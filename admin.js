@@ -18,6 +18,7 @@ console.log('%cThis console is for developers. If someone told you to paste some
 
 let A, auth, user = null, timer = null, authed = false, fbLoaded = false;
 let visitorsList = [], visitorsMore = false, visitorsTotal = 0, openVisitor = null, visitorsAt = 0;
+let visitorsKind = 'people', vCounts = { people: 0, bots: 0 };   // people or likely bots
 const trails = new Map();                           // visitor id → [{ t, p, ti, n }] | 'loading' | 'error'
 const LIVE = 6 * 60 * 1000;                         // seen this recently = online now (matches lib/usage.js)
 const VISITORS_EVERY = 30 * 1000, OVERVIEW_EVERY = 5 * 60 * 1000;
@@ -230,6 +231,7 @@ async function forgetVisitor(id, btn) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     visitorsList = visitorsList.filter((v) => v.id !== id);
     visitorsTotal = Math.max(0, visitorsTotal - 1);
+    vCounts[visitorsKind] = Math.max(0, vCounts[visitorsKind] - 1);
     trails.delete(id); openVisitor = null;
     renderVisitors();
   } catch (e) { btn.disabled = false; alert('Could not delete: ' + e.message); }
@@ -238,10 +240,10 @@ async function loadVisitors(offset) {
   const box = $('#adm-visitors');
   if (!offset) box.innerHTML = '<div class="adm-card adm-msg">Loading…</div>';
   try {
-    const d = await api('visitors', '&offset=' + offset);
+    const d = await api('visitors', '&offset=' + offset + '&kind=' + visitorsKind);
     if (d.denied) return;
     visitorsList = uniq(offset ? visitorsList.concat(d.visitors) : d.visitors);
-    visitorsMore = !!d.more; visitorsTotal = d.total;
+    visitorsMore = !!d.more; visitorsTotal = d.total; vCounts = { people: d.people || 0, bots: d.bots || 0 };
     if (!offset) visitorsAt = Date.now();
     renderVisitors();
   } catch (e) {
@@ -255,8 +257,10 @@ async function refreshVisitors() {
   if (refreshing) return;
   refreshing = true;
   try {
-    const d = await api('visitors', '&offset=0');
-    if (d.denied) return;
+    const kind = visitorsKind;
+    const d = await api('visitors', '&offset=0&kind=' + kind);
+    if (d.denied || kind !== visitorsKind) return;     // switched tabs meanwhile
+    vCounts = { people: d.people || 0, bots: d.bots || 0 };
     const fresh = new Set(d.visitors.map((v) => v.id));
     visitorsList = uniq(d.visitors.concat(visitorsList.slice(d.visitors.length).filter((v) => !fresh.has(v.id))));
     visitorsTotal = d.total; visitorsAt = Date.now();
@@ -338,11 +342,15 @@ function renderVisitors() {
   const hadFocus = prev && document.activeElement === prev, caret = prev ? prev.selectionStart : 0;
   const sx = ($('#adm-visitors .adm-tscroll') || {}).scrollLeft || 0;   // keep a sideways-scrolled table in place
   const online = visitorsList.filter((v) => Date.now() - v.last < LIVE).length;
-  $('#adm-visitors').innerHTML = '<div class="adm-card adm-vcard"><div class="adm-card-h"><h3>' + plural(visitorsTotal, 'visitor') + ' <span class="adm-dim">last 12 months'
+  const tab = (k, label) => '<button type="button" class="adm-vtab' + (visitorsKind === k ? ' on' : '') + '" data-vkind="' + k + '" aria-pressed="' + (visitorsKind === k) + '">'
+    + label + ' <span>' + num(vCounts[k]) + '</span></button>';
+  $('#adm-visitors').innerHTML = '<div class="adm-card adm-vcard"><div class="adm-vtabs" role="group" aria-label="Show">' + tab('people', 'Visitors') + tab('bots', 'Likely bots') + '</div>'
+    + '<div class="adm-card-h"><h3>' + (visitorsKind === 'bots' ? plural(visitorsTotal, 'likely bot') : plural(visitorsTotal, 'visitor')) + ' <span class="adm-dim">last 12 months'
     + (online ? ' · ' + num(online) + ' online now' : '') + '</span></h3>'
     + '<input id="adm-v-q" class="adm-search" type="search" placeholder="Search IP, place, browser…" autocomplete="off" value="' + esc(q) + '" /></div>'
     + (list.length ? '<div class="adm-tscroll"><table class="adm-vt"><thead><tr><th>Last seen</th><th>Location</th><th>IP address</th><th class="n">Visits</th><th class="n">Time</th><th class="n">Pages</th><th>Device</th><th>Came from</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
-      : '<p class="adm-dim">' + (q ? 'No visitors match.' : 'No visitors yet.') + '</p>')
+      : '<p class="adm-dim">' + (q ? 'No visitors match.' : visitorsKind === 'bots' ? 'No likely bots.' : 'No visitors yet.') + '</p>')
+    + (visitorsKind === 'bots' ? '<p class="adm-note">Likely bots loaded a page but never showed a sign of a person: no mouse, keys, scroll or touch, no time with the page in view. Uptime checks and scrapers look like this.</p>' : '')
     + (visitorsMore && !q ? '<div class="adm-more"><button type="button" class="adm-link" id="adm-v-more">Load more</button></div>' : '')
     + '<p class="adm-note">Updates every 30 seconds' + (visitorsAt ? ' (last ' + esc(new Date(visitorsAt).toLocaleTimeString('en-GB')) + ')' : '') + '. Click a row for details and the pages viewed. IP addresses and cities are not stored for visitors in the EEA, the UK and Switzerland. Records are deleted a year after the last visit.</p></div>';
   if (hadFocus) { const el = $('#adm-v-q'); el.focus(); el.setSelectionRange(caret, caret); }
@@ -416,6 +424,10 @@ document.addEventListener('click', async (e) => {
   else if (t.id === 'adm-v-retry') loadVisitors(0);
   else if (t.dataset.forget) forgetVisitor(t.dataset.forget, t);
   else if (t.id === 'adm-v-more') { t.disabled = true; loadVisitors(visitorsList.length); }
+  else if (t.closest('[data-vkind]')) {
+    const k = t.closest('[data-vkind]').dataset.vkind;
+    if (k !== visitorsKind) { visitorsKind = k; visitorsList = []; openVisitor = null; loadVisitors(0); }
+  }
   else if (t.classList.contains('adm-vr')) {
     openVisitor = openVisitor === t.dataset.id ? null : t.dataset.id;
     if (openVisitor) loadTrail(openVisitor, trails.has(openVisitor) && trails.get(openVisitor) !== 'error');
