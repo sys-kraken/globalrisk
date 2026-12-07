@@ -1,8 +1,10 @@
 /*
  * Visitor analytics for the admin dashboard (see lib/usage.js and the privacy policy).
  *
- * On each page load it reports the page and its title, the referring site, the browser's
- * language, screen size and time zone; then, every few minutes, how many seconds
+ * Once someone is actually on the page (they move the mouse, click, type,
+ * scroll or touch, or keep it in view for 20 seconds) it reports the page and
+ * its title, the referring site, the browser's language, screen size and time
+ * zone; then, every few minutes, how many seconds
  * the page was visible and in use (counting stops after 30 minutes without a
  * click, key, scroll or touch). A visit starts after 30 minutes of inactivity.
  * Visitors are told apart by a random id kept in this browser. The server adds
@@ -43,7 +45,20 @@
   try { const r = new URL(document.referrer); if (r.origin !== location.origin) ref = r.origin + r.pathname; } catch (e) { /* none */ }
   let tz = '';
   try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* none */ }
-  post({ id, s: 0, h: 1, n: newVisit ? 1 : 0, p: location.pathname, ti: document.title.slice(0, 120), r: ref, l: navigator.language || '', sc: screen.width + 'x' + screen.height, tz });
+  const hello = { id, s: 0, h: 1, n: newVisit ? 1 : 0, p: location.pathname, ti: document.title.slice(0, 120), r: ref, l: navigator.language || '', sc: screen.width + 'x' + screen.height, tz };
+  // Count the page only once a person shows up: the mouse moves, a click, key,
+  // scroll or touch, or the page stays in view for a while. Scripted visitors
+  // (uptime checks, scrapers) load the page and leave without any of that.
+  const SEEN_AFTER = 20000;
+  let said = false, inView = 0;
+  function sayHello() {
+    if (said) return;
+    said = true;
+    post(hello);
+    for (const ev of HUMAN) removeEventListener(ev, sayHello, true);
+  }
+  const HUMAN = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];
+  for (const ev of HUMAN) addEventListener(ev, sayHello, { passive: true, capture: true });
 
   // time in use
   let pending = 0, lastInput = Date.now(), lastTick = Date.now(), lastSent = Date.now();
@@ -54,6 +69,7 @@
   function tick() {
     const now = Date.now();
     // cap each step, so a sleeping laptop or a throttled tab doesn't add hours
+    if (!said && document.visibilityState === 'visible' && (inView += Math.min(now - lastTick, TICK * 2)) >= SEEN_AFTER) sayHello();
     if (active()) {
       pending += Math.min(now - lastTick, TICK * 2);
       try { localStorage.setItem('grsms-last', String(now)); } catch (e) { /* ignore */ }
@@ -63,7 +79,7 @@
   function send(leaving) {
     tick();
     const s = Math.round(pending / 1000);
-    if (s < 1) return;
+    if (s < 1 || !said) return;     // nothing is sent for a page nobody looked at
     pending -= s * 1000; lastSent = Date.now();
     post({ id, s }, leaving);
   }
