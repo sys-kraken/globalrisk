@@ -2500,6 +2500,11 @@ a.brand { text-decoration: none; color: inherit; }
 .fbb-search input { width: 200px; }
 .fbb-sel select:focus, .fbb-search input:focus { outline: none; border-color: var(--ink-faint); }
 .fbb-list { display: flex; flex-direction: column; }
+.fbb-group { margin-top: 22px; }
+.fbb-group + .fbb-group { margin-top: 34px; }
+.fbb-group-h { display: flex; align-items: center; gap: 10px; margin: 0; padding: 0 12px 10px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-dim); }
+.fbb-group-h .fbt-dot { margin-top: 0; }
+.fbb-group-n { font-weight: 450; letter-spacing: 0; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 .fbb-empty { padding: 56px 16px; text-align: center; font-size: 14px; color: var(--ink-faint); }
 .fbb-empty a { color: var(--ink-dim); }
 .fbb-more-wrap { display: flex; justify-content: center; margin-top: 18px; }

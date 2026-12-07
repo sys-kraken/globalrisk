@@ -14,6 +14,7 @@ const STATUS = {
   open: 'Open', in_progress: 'In progress', planned: 'Planned',
   resolved: 'Resolved', closed: 'Closed', wont_fix: 'Won’t fix',
 };
+const STATUS_ORDER = ['in_progress', 'planned', 'open', 'resolved', 'closed', 'wont_fix'];
 const TYPE = { bug: 'Issue', feature: 'Feature', feedback: 'Feedback' };
 const IMG_OK = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
@@ -546,7 +547,12 @@ function render() {
   // re-rendering replaces the comment boxes: keep the one being typed in focused
   const a = document.activeElement;
   const focus = a && a.dataset && a.dataset.draft && listEl.contains(a) ? { key: a.dataset.draft, s: a.selectionStart, e: a.selectionEnd } : null;
-  listEl.innerHTML = list.length ? list.map(ticketHtml).join('') : '<div class="fbb-empty">No tickets match these filters.</div>';
+  // one section per status, active work first
+  const groups = STATUS_ORDER.map((k) => [k, list.filter((t) => (STATUS[t.status] ? t.status : 'open') === k)]).filter(([, g]) => g.length);
+  listEl.innerHTML = list.length
+    ? groups.map(([k, g]) => `<section class="fbb-group" aria-label="${esc(STATUS[k])}"><h2 class="fbb-group-h"><span class="fbt-dot st-${k}"></span>${esc(STATUS[k])}<span class="fbb-group-n">${g.length}</span></h2>`
+      + `<div class="fbb-group-list">${g.map(ticketHtml).join('')}</div></section>`).join('')
+    : '<div class="fbb-empty">No tickets match these filters.</div>';
   if (focus) {
     const el = [...listEl.querySelectorAll('[data-draft]')].find((x) => x.dataset.draft === focus.key);
     if (el) { el.focus(); try { el.setSelectionRange(focus.s, focus.e); } catch { /* ignore */ } }
