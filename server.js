@@ -231,6 +231,7 @@ http
       if (p === '/api/enso') return to('t=ensodata');
       if (p === '/api/radio') { u.searchParams.set('t', 'radio'); return mountVercel('./api/pages', req, res, u); }
       if (p === '/api/infra') { u.searchParams.set('t', 'infra'); return mountVercel('./api/pages', req, res, u); }
+      if (p === '/api/vessels') { u.searchParams.set('t', 'vessels'); return mountVercel('./api/pages', req, res, u); }
       if ((m = /^\/country\/([^/]+)$/.exec(p))) return to('t=country&slug=' + m[1]);
       if ((m = /^\/event\/([^/]+)(?:\/[^/]*)?$/.exec(p))) return to('t=event&id=' + m[1]);
       if ((m = /^\/guides\/([^/]+)$/.exec(p))) return to('t=guide&slug=' + m[1]);

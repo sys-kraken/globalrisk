@@ -456,6 +456,7 @@
               <span class="cap">Live flights · altitude</span>
               <span class="fl-ramp"></span>
               <span class="fl-scale"><span>ground</span><span>FL200</span><span>FL450+</span></span>
+              <span class="fl-mil"><span class="fl-mil-sw"></span>Military</span>
               <span class="fl-note" id="flight-note"></span>
             </div>
           </div>
@@ -543,8 +544,10 @@
             </div>
             <div class="lg">
               <span class="lg-label">Live</span><div class="lg-items">
-              <span class="layer-toggle fp off" id="toggle-flights" data-tip="Live aircraft from ADS-B — zoom in for callsigns, type and altitude"><span
+              <span class="layer-toggle fp off" id="toggle-flights" data-tip="Live aircraft from ADS-B, military in red. Zoom in for callsigns, type and altitude"><span
                   class="swatch"></span>Flights<span id="flight-count"></span></span>
+              <span class="layer-toggle sh off" id="toggle-ships" data-tip="Live ships from AIS: cargo, tankers, ferries and more. Click one for vessel details"><span
+                  class="swatch"></span>Ships<span id="ship-count"></span></span>
               <span class="layer-toggle cm off" id="toggle-cams" data-tip="Public traffic cameras — click one for the authority's live view"><span
                   class="swatch"></span>Cameras<span id="cam-count"></span></span>
               <span class="layer-toggle rd off" id="toggle-radio" data-tip="Internet radio stations around the world — click a pin to listen"><span
@@ -916,6 +919,7 @@
   <script src="sst-colors.js"></script>
   <script src="app.js"></script>
   <script src="infra-layers.js"></script>
+  <script src="vessels.js"></script>
   <script defer src="usage.js"></script>
   <script>
     /* Mobile HUD command bar — highlight the section currently in view.

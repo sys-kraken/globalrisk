@@ -18,7 +18,11 @@
  * rather than objects — a global snapshot is ~13k aircraft and the key names
  * would otherwise dominate the payload.
  *
- *   [ id, callsign, lat, lon, altM, spdMs, trackDeg, vertRateMs, type, reg, desc, ageSec, country ]
+ *   [ id, callsign, lat, lon, altM, spdMs, trackDeg, vertRateMs, type, reg, desc, ageSec, country, mil ]
+ *
+ * `mil` is 1 for aircraft on adsb.lol's military list (/v2/mil — matched by
+ * ICAO hex against its aircraft database), merged into every response: an
+ * aircraft already present is flagged, one the feed missed is added.
  *
  * `type`/`reg`/`desc` come only from the ADS-B feeds; `country` only from OpenSky.
  * They are kept in separate slots so the browser never shows one as the other.
@@ -81,6 +85,7 @@ function packLocal(a, nowSec) {
     String(a.desc || '').trim(),
     Math.max(0, Math.round(num(a.seen_pos) || 0)),
     '',
+    (a.dbFlags & 1) ? 1 : 0,          // readsb database flag: military
   ];
 }
 
@@ -102,6 +107,51 @@ async function fetchLocal(lat, lon, dist) {
     } catch (e) { lastErr = src.name + ': ' + e.message; }
   }
   throw new Error(lastErr);
+}
+
+/* ---- military aircraft (adsb.lol /v2/mil, worldwide, ~100 at a time) ------ */
+const MIL_TTL = 15 * 1000;
+let mil = { at: 0, rows: [] }, milInflight = null;
+async function fetchMil() {
+  if (Date.now() - mil.at < MIL_TTL) return mil.rows;
+  if (!milInflight) {
+    milInflight = (async () => {
+      try {
+        const r = await fetch('https://api.adsb.lol/v2/mil', {
+          headers: { 'User-Agent': 'worldwatch/1.0 (open-source situation monitor)', Accept: 'application/json' },
+          signal: AbortSignal.timeout(6000),
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        const nowSec = Math.floor(Date.now() / 1000), rows = [];
+        for (const a of j.ac || []) { const p = packLocal(a, nowSec); if (p) { p[13] = 1; rows.push(p); } }
+        mil = { at: Date.now(), rows };
+      } catch { mil.at = Date.now() - MIL_TTL + 5000; /* keep the last list; retry in 5 s */ }
+      finally { milInflight = null; }
+      return mil.rows;
+    })();
+  }
+  return milInflight;
+}
+// Great-circle distance in nautical miles.
+function nmBetween(la1, lo1, la2, lo2) {
+  const R = Math.PI / 180, dLa = (la2 - la1) * R, dLo = (lo2 - lo1) * R;
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(la1 * R) * Math.cos(la2 * R) * Math.sin(dLo / 2) ** 2;
+  return 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+async function withMil(body, ring) {
+  const list = await fetchMil().catch(() => []);
+  if (!list.length) return body;
+  const byHex = new Map(body.flights.map((f) => [f[0].toLowerCase(), f]));
+  let added = 0, flagged = 0;
+  for (const m of list) {
+    const hit = byHex.get(m[0].toLowerCase());
+    if (hit) { hit[13] = 1; flagged++; continue; }
+    if (ring && nmBetween(ring.lat, ring.lon, m[2], m[3]) > ring.dist) continue;
+    body.flights.push(m.slice()); added++;
+  }
+  body.mil = flagged + added;
+  return body;
 }
 
 /* ---- OpenSky (global, coarse) ----------------------------------------- */
@@ -177,14 +227,14 @@ module.exports = async (req, res) => {
   if (isGlobal) {
     key = 'global';
     ttl = GLOBAL_TTL;
-    run = fetchGlobal;
+    run = async () => withMil(await fetchGlobal());
   } else {
     const dist = Math.max(10, Math.min(250, Math.round(parseFloat(q.dist) || 150)));
     if (!haveCentre) return res.status(400).json({ error: 'lat and lon required', flights: [] });
     // Round the centre so small pans reuse one cache entry instead of re-fetching.
     key = `${kLat},${kLon},${dist}`;
     ttl = LOCAL_TTL;
-    run = () => fetchLocal(kLat, kLon, dist);
+    run = async () => withMil(await fetchLocal(kLat, kLon, dist), { lat: kLat, lon: kLon, dist });
   }
 
   const hit = cache.get(key);
@@ -218,7 +268,7 @@ module.exports = async (req, res) => {
       try {
         const lk = `${kLat},${kLon},250`;
         const lh = cache.get(lk);
-        const body = lh && Date.now() - lh.at < LOCAL_TTL ? lh.body : await once(lk, () => fetchLocal(kLat, kLon, 250));
+        const body = lh && Date.now() - lh.at < LOCAL_TTL ? lh.body : await once(lk, async () => withMil(await fetchLocal(kLat, kLon, 250), { lat: kLat, lon: kLon, dist: 250 }));
         body.ts = body.ts || Date.now();
         cache.set(lk, { at: Date.now(), body });
         return res.status(200).json({

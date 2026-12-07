@@ -10,6 +10,7 @@
  *   /sitemap.xml          → ?t=sitemap        /api/radio            → ?t=radio (JSON)
  *   /api/infra?k=...      → ?t=infra (JSON: internet outages, cables, exchanges)
  *   /admin                → ?t=admin          /api/usage            → ?t=usage (time on site)
+ *   /api/vessels?bbox=... → ?t=vessels (JSON: live AIS ship positions)
  *
  * Responses are cached at Vercel's edge (s-maxage) so crawlers and visitors
  * rarely cause a re-render.
@@ -22,6 +23,7 @@ module.exports = async (req, res) => {
   if (q.t === 'radio') return require('../lib/radio')(req, res);
   if (q.t === 'infra') return require('../lib/infra')(req, res);
   if (q.t === 'usage') return require('../lib/usage')(req, res);
+  if (q.t === 'vessels') return require('../lib/vessels')(req, res);
   let out;
   try {
     switch (q.t) {

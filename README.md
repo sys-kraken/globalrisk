@@ -92,6 +92,7 @@ Every variable is optional. Put them in `.env.local` for local development; `ser
 | `FIRMS_MAP_KEY` | Active-fire layer. Get a free key at [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/api/map_key). `FIRMS_SOURCE` optionally picks the satellite (default `VIIRS_SNPP_NRT`). |
 | `ACLED_USERNAME`, `ACLED_PASSWORD` | ACLED as the conflict source. Needs an ACLED account with API access; free accounts on a personal email (Open tier) are refused, and the site falls back to Wikipedia. |
 | `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET` | A higher OpenSky quota for the zoomed-out flight view. |
+| `AISSTREAM_KEY` | Live ships worldwide from [AISStream.io](https://aisstream.io) (free key). Without it, ships show only in the northern Baltic (open Digitraffic AIS). |
 | `WM_WINDY_KEY` | Extra webcams worldwide from [Windy](https://api.windy.com/keys). |
 | `WM_511_NY`, `WM_511_PA`, `WM_511_GA`, `WM_511_IA`, `WM_511_ID`, `WM_511_VA` | Traffic cameras from US state 511 systems. Each state needs its own free key. |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`<br>(or `KV_REST_API_URL`, `KV_REST_API_TOKEN`) | Storage for the background monitor, feedback reports and shared caches. |
@@ -139,10 +140,10 @@ server.js           Local development server: static files and every API route
 vercel.json         Builds, routes and function settings for Vercel
 
 api/                Serverless functions (the Hobby plan allows 12)
-  pages.js          Server-rendered pages, plus the /api/infra, /api/usage, /api/radio, /api/enso and /api/briefing routes
+  pages.js          Server-rendered pages, plus the /api/infra, /api/usage, /api/radio, /api/vessels, /api/enso and /api/briefing routes
   fetch.js          Feed proxy, limited to an allowlist of hosts
   live.js           YouTube live-stream lookup
-  flights.js        Live aircraft (adsb.fi, adsb.lol, OpenSky)
+  flights.js        Live aircraft (adsb.fi, adsb.lol, OpenSky) and military (adsb.lol /v2/mil)
   webcams.js        Traffic camera index
   weather.js        NOAA GFS forecast grids
   firms.js          NASA FIRMS active fires
@@ -183,7 +184,8 @@ scripts/            Logo generation and footer sync (npm run footer)
 | Weather forecasts | [NOAA GFS](https://registry.opendata.aws/noaa-gfs-bdp-pds/) |
 | El Niño | [NOAA CPC](https://www.cpc.ncep.noaa.gov), [NASA Earthdata](https://earthdata.nasa.gov) |
 | News | [Google News](https://news.google.com) |
-| Flights | [adsb.fi](https://adsb.fi), [adsb.lol](https://adsb.lol), [OpenSky](https://opensky-network.org), routes from [adsbdb](https://www.adsbdb.com) |
+| Flights | [adsb.fi](https://adsb.fi), [adsb.lol](https://adsb.lol) (incl. military list), [OpenSky](https://opensky-network.org), routes from [adsbdb](https://www.adsbdb.com) |
+| Ships | [Fintraffic Digitraffic Marine](https://www.digitraffic.fi/en/marine-traffic/) (CC BY 4.0), optional [AISStream.io](https://aisstream.io) |
 | Traffic cameras | Caltrans, DriveBC, Hong Kong Transport Department, Ontario 511, Fintraffic, LTA Singapore, WSDOT, Statens vegvesen (Norway), Vegagerðin (Iceland), DelDOT, City of Toronto, City of Calgary, optional Windy and US 511 |
 | Satellites | [CelesTrak](https://celestrak.org) |
 | Radio | [Radio Browser](https://www.radio-browser.info) |

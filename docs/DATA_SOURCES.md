@@ -34,6 +34,31 @@ at their true ground speed between refreshes rather than teleporting — and a s
 still looks live. A fix older than 15 minutes stops being extrapolated instead of drifting into
 fiction.
 
+**Military aircraft** are drawn in red. Every response merges adsb.lol's worldwide military
+list ([`/v2/mil`](https://api.adsb.lol/v2/mil), ~100 aircraft at a time, cached 15 s): an
+aircraft already in the snapshot is flagged, one the main feed missed is added (within the
+requested radius when zoomed in). The regional feeds' own database flag marks military
+aircraft too. Only aircraft that broadcast ADS-B appear; most military flights don't.
+
+## Live ships
+
+The ⛴ **Ships** toggle plots vessels from AIS through `/api/vessels?bbox=w,s,e,n`:
+
+- **[Fintraffic Digitraffic Marine](https://www.digitraffic.fi/en/marine-traffic/)** — open
+  (CC BY 4.0), no key. Every vessel the Finnish coastal AIS network hears: the northern Baltic
+  and the Gulf of Finland, ~900 ships. Always on.
+- **[AISStream.io](https://aisstream.io)** — worldwide terrestrial AIS. Free key: sign in at
+  aisstream.io, create an API key, and set `AISSTREAM_KEY`. AISStream is WebSocket-only and a
+  serverless function can't hold a socket open, so each uncached regional request connects for
+  6 seconds, collects what that area reports and disconnects (areas are snapped to a 2° grid
+  and cached a minute). Moving ships report every few seconds and show up at once; moored
+  ships report every few minutes and fill in on later refreshes. Only views up to ~60°×40°
+  query it; zoomed further out, only the open Baltic feed shows.
+
+Ships are coloured by AIS type (cargo, tanker, passenger, fishing, tug/service, military/law,
+sailing/pleasure, other), drawn as hulls turned to their heading once zoomed in, and
+dead-reckoned between refreshes. Click one for its MarineTraffic page.
+
 ## Traffic cameras
 
 The 📷 **Cameras** toggle plots public road-authority CCTV. No key, nothing to configure.

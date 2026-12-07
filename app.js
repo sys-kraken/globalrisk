@@ -2698,6 +2698,10 @@ for (let i = 0; i < FLIGHT_RAMP_N; i++) flightRamp.push(flightRampColor((i / (FL
 const flightBucket = (alt) => clamp(Math.round((Math.max(0, alt || 0) / FLIGHT_RAMP_TOP) * (FLIGHT_RAMP_N - 1)), 0, FLIGHT_RAMP_N - 1);
 const flightColor = (alt) => flightRamp[flightBucket(alt)];
 const flightDots = [];             // per-bucket [x,y,…], reused every frame
+// Military aircraft (adsb.lol's military list) are drawn in one colour that sits
+// outside the altitude ramp, a size up, so they read at a glance at any zoom.
+const FLIGHT_MIL_COLOR = '#ff4b4b';
+const flightMilDots = [];
 
 // Top-down airliner, nose at -y, spanning 22 units. Built once.
 let planePath = null;
@@ -2762,6 +2766,7 @@ async function refreshFlights(force) {
         alt0: a[4] || 0, alt: a[4] || 0,
         spd: a[5] || 0, trk: a[6] || 0, vr: a[7] || 0,
         type: a[8] || '', reg: a[9] || '', desc: a[10] || '', cty: a[12] || '',
+        mil: a[13] === 1,
         t0: ts - (a[11] || 0) * 1000,
       };
     });
@@ -2773,7 +2778,8 @@ async function refreshFlights(force) {
       else if (++flightFollowMiss >= 2) { flightFollow = null; toast('Lost contact with aircraft'); }
     }
     const c = $('#flight-count');
-    if (c) c.textContent = flights.length ? ' · ' + flights.length : '';
+    const nMil = flights.reduce((n, f) => n + (f.mil ? 1 : 0), 0);
+    if (c) c.textContent = flights.length ? ' · ' + flights.length + (nMil ? ' · ' + nMil + ' mil' : '') : '';
     syncFlights();
   } catch (e) {
     flightNote = 'Flight feed unavailable';
@@ -2826,7 +2832,7 @@ function drawFlights(met) {
   const gs = iconPx / 22;
   const glyph = icons ? planeGlyph() : null;
   let labelled = 0, hotX = -1, hotY = -1;
-  if (!icons) for (let i = 0; i < FLIGHT_RAMP_N; i++) { (flightDots[i] || (flightDots[i] = [])).length = 0; }
+  if (!icons) { for (let i = 0; i < FLIGHT_RAMP_N; i++) { (flightDots[i] || (flightDots[i] = [])).length = 0; } flightMilDots.length = 0; }
 
   // globeProject inlined: at world view this runs thousands of times a frame and
   // the returned object alone would dominate the cost.
@@ -2855,9 +2861,10 @@ function drawFlights(met) {
 
     if (!icons) {
       if (hot) { hotX = x; hotY = y; }             // painted after the batches
+      else if (f.mil) flightMilDots.push(x, y);
       else flightDots[flightBucket(f.alt)].push(x, y);
     } else {
-      const col = flightColor(f.alt);
+      const col = f.mil ? FLIGHT_MIL_COLOR : flightColor(f.alt);
       const parked = onGround(f);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.translate(x, y);
@@ -2883,7 +2890,7 @@ function drawFlights(met) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (labels && (labelled < 45 || hot) && (f.cs || f.reg)) {
         labelled++;
-        const tag = (f.cs || f.reg).trim();
+        const tag = (f.mil ? 'MIL ' : '') + (f.cs || f.reg).trim();
         const sub = parked ? 'on the ground' : altLabel(f.alt) + ' · ' + ktOf(f.spd) + ' kt';
         const px = x + iconPx * 0.62, py = y - iconPx * 0.1;
         ctx.font = (11 * dpr) + 'px ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -2917,6 +2924,17 @@ function drawFlights(met) {
       ctx.fillStyle = flightRamp[i];
       ctx.beginPath();
       for (let k = 0; k < b.length; k += 2) ctx.rect(b[k] - r, b[k + 1] - r, d, d);
+      ctx.fill();
+    }
+    if (flightMilDots.length) {
+      const rm = 2.3 * dpr, dm = rm * 2;
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.beginPath();
+      for (let k = 0; k < flightMilDots.length; k += 2) ctx.rect(flightMilDots[k] - rm - dpr, flightMilDots[k + 1] - rm - dpr, dm + 2 * dpr, dm + 2 * dpr);
+      ctx.fill();
+      ctx.fillStyle = FLIGHT_MIL_COLOR;
+      ctx.beginPath();
+      for (let k = 0; k < flightMilDots.length; k += 2) ctx.rect(flightMilDots[k] - rm, flightMilDots[k + 1] - rm, dm, dm);
       ctx.fill();
     }
     if (hotX >= 0) {
@@ -3122,6 +3140,7 @@ function flightTip(f) {
   const parked = onGround(f);
   const climb = f.vr > 1.5 ? '↑ climbing' : f.vr < -1.5 ? '↓ descending' : '→ level';
   return '<div class="tt-title">✈ ' + escapeHtml(name) + '</div>'
+    + (f.mil ? '<div class="tt-meta" style="color:' + FLIGHT_MIL_COLOR + '">Military aircraft</div>' : '')
     + (sub ? '<div class="tt-meta">' + sub + '</div>' : '')
     + '<div class="tt-meta">' + (parked
       ? 'On the ground' + (f.spd > 1 ? ' · taxiing ' + ktOf(f.spd) + ' kt' : ' · stationary')
@@ -4099,6 +4118,7 @@ function globeFrame() {
   }
   // Companies, data centers and internet layers (infra-layers.js)
   if (typeof infraFrame === 'function') infraFrame(gDrew);
+  if (typeof vesselFrame === 'function') vesselFrame(gDrew);   // ships (vessels.js)
   // ...and so do the aircraft: dead reckoning runs off the clock, not the feed
   if (flightsOn) {
     advanceFlights();
@@ -4158,6 +4178,7 @@ function setMapMode(mode) {
   syncCams();
   syncRadio();
   if (typeof infraSync === 'function') infraSync();
+  if (typeof vesselSync === 'function') vesselSync();
   if (stormsOn && storms.length) renderStorms();
   if (state.globe.on) {
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);   // globe uses a fixed viewBox
@@ -5649,6 +5670,7 @@ async function renderCountryFlights(country, token) {
         id: a[0], cs: (a[1] || '').trim(), lat0: a[2], lon0: a[3], lat: a[2], lon: a[3],
         alt0: a[4] || 0, alt: a[4] || 0, spd: a[5] || 0, trk: a[6] || 0, vr: a[7] || 0,
         type: a[8] || '', reg: a[9] || '', desc: a[10] || '', cty: a[12] || '',
+        mil: a[13] === 1,
         t0: ts - (a[11] || 0) * 1000,
       }))
       .sort((x, y) => y.alt - x.alt);

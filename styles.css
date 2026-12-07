@@ -650,6 +650,10 @@ a.brand { text-decoration: none; color: inherit; }
     rgb(56,225,255) 57%, rgb(154,123,255) 79%, rgb(236,241,255) 100%);
 }
 .flight-legend .fl-scale { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 8px; color: var(--ink-faint); }
+.flight-legend .fl-mil { display: flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 8.5px; color: var(--ink-dim); }
+.flight-legend .fl-mil-sw { width: 7px; height: 7px; background: #ff4b4b; box-shadow: 0 0 0 1px rgba(0,0,0,0.6); }
+.ship-legend { width: 196px; }
+.ship-legend .sl-items { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
 .flight-legend .fl-note { display: none; font-family: var(--mono); font-size: 9px; line-height: 1.35; color: var(--ink-dim); margin-top: 2px; }
 .flight-legend .fl-note.show { display: block; }
 @media (max-width: 720px) { .flight-legend { display: none !important; } }
@@ -833,7 +837,7 @@ a.brand { text-decoration: none; color: inherit; }
 }
 .layer-toggle.off .swatch { background: transparent; border-color: #4d4d4d; }
 .layer-toggle.off:hover .swatch { border-color: #7a7a7a; }
-.layer-toggle #fire-count, .layer-toggle #flight-count, .layer-toggle #cam-count,
+.layer-toggle #fire-count, .layer-toggle #flight-count, .layer-toggle #ship-count, .layer-toggle #cam-count,
 .layer-toggle #radio-count, .layer-toggle .lt-n {
   margin-left: -3px; font-family: var(--mono); font-size: 11px; color: var(--ink-faint); font-variant-numeric: tabular-nums;
 }
@@ -852,6 +856,7 @@ a.brand { text-decoration: none; color: inherit; }
 .layer-toggle.s { --c: var(--green); }
 .layer-toggle.fp { --c: #ffffff; }
 .layer-toggle.cm { --c: #ff7ac6; }
+.layer-toggle.sh { --c: #4ade80; }
 .layer-toggle.rd { --c: #58c4ff; }
 .layer-toggle.co { --c: #ffc940; }
 .layer-toggle.dc { --c: #b28cff; }
