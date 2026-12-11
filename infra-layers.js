@@ -198,9 +198,9 @@
   const LAYERS = {
     ph: { id: 'toggle-pagasa', color: '#4fc3f7', on: true },
     war: { id: 'toggle-conflicts', color: '#ff3b52', on: true },
-    co: { id: 'toggle-companies', color: '#ffc940', on: true },
+    co: { id: 'toggle-companies', color: '#ffc940', on: false },
     dc: { id: 'toggle-datacenters', color: '#b28cff', on: false },
-    out: { id: 'toggle-outages', color: '#ff4d5e', on: true },
+    out: { id: 'toggle-outages', color: '#ff4d5e', on: false },
     cab: { id: 'toggle-cables', color: '#3fd0c9', on: false },
     ix: { id: 'toggle-ix', color: '#7ee787', on: false },
   };
